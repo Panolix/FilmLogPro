@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FilmLogPro — Light</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-mark"><span></span></div>
+    <div><strong>FilmLogPro</strong><small>Analog logbook</small></div>
+  </div>
+  <nav>
+    <a href="dashboard.html" class="active">Dashboard</a>
+    <a href="roll-detail.html">Roll detail</a>
+    <div class="nav-sep"></div>
+    <a href="../../index.html" class="muted">All mockups</a>
+  </nav>
+  <div class="vault"><small>Vault</small><span>D:\FilmVault</span></div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <div>
+      <h1>Dashboard</h1>
+      <div class="sub">Saturday, 10 October 2026</div>
+    </div>
+    <div class="actions">
+      <div class="search">Search rolls, gear, frames…</div>
+      <button class="btn primary">+ New roll</button>
+    </div>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat-card"><div class="label">Rolls this year</div><div class="value">47</div><div class="note">1,652 frames logged</div></div>
+    <div class="stat-card"><div class="label">In cameras</div><div class="value">2</div><div class="note">Portra 400 · HP5+</div></div>
+    <div class="stat-card"><div class="label">Awaiting development</div><div class="value">3</div><div class="note">1 roll at the lab</div></div>
+    <div class="stat-card"><div class="label">Keeper rate</div><div class="value">31%</div><div class="note">512 keepers of 1,652</div></div>
+  </div>
+
+  <section>
+    <div class="section-head"><h2>In cameras</h2><a href="#">All gear</a></div>
+    <div class="card-grid">
+      <div class="card s-loaded">
+        <div class="card-top"><div><h3>Nikon FM2</h3><div class="meta">50mm f/1.4 Ai</div></div></div>
+        <div class="film-chip"><i class="c-portra"></i> Kodak Portra 400 @ EI 400</div>
+        <div class="progress"><i style="width:39%"></i></div>
+        <div class="progress-label"><span>14 / 36 exposed</span><span>since 12 Sep</span></div>
+      </div>
+      <div class="card s-loaded">
+        <div class="card-top"><div><h3>Canon AE-1 Program</h3><div class="meta">FD 28mm f/2.8</div></div></div>
+        <div class="film-chip"><i class="c-hp5"></i> Ilford HP5+ @ EI 1600</div>
+        <div class="progress"><i style="width:92%"></i></div>
+        <div class="progress-label"><span>33 / 36 exposed</span><span>push +2</span></div>
+      </div>
+      <div class="card s-idle">
+        <div class="card-top"><div><h3>Mamiya 645</h3><div class="meta">80mm f/2.8 N</div></div></div>
+        <div class="meta" style="margin-top:6px">No film loaded</div>
+        <div class="progress"><i style="width:0%"></i></div>
+        <div class="progress-label"><span>0 / 15 exposed</span><span>120 format</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>Active rolls</h2><a href="#">All rolls</a></div>
+    <div class="row-list">
+      <div class="row-item">
+        <div class="grow"><div class="title">#047 — Kodak Portra 400</div><div class="sub">Nikon FM2 · loaded 12 Sep · Athens</div></div>
+        <span class="badge b-loaded">Shooting</span>
+        <div class="right">updated today</div>
+      </div>
+      <div class="row-item">
+        <div class="grow"><div class="title">#046 — Ilford HP5+ @ 1600</div><div class="sub">Canon AE-1 · finished 03 Oct · push +2</div></div>
+        <span class="badge b-dev">Developing</span>
+        <div class="right">D-76 1+1 · due 21:30</div>
+      </div>
+      <div class="row-item">
+        <div class="grow"><div class="title">#045 — Fujifilm Velvia 50</div><div class="sub">Mamiya 645 · finished 28 Sep</div></div>
+        <span class="badge b-shot">At the lab</span>
+        <div class="right">E-6 · due 14 Oct</div>
+      </div>
+      <div class="row-item">
+        <div class="grow"><div class="title">#044 — Kodak Tri-X 400</div><div class="sub">Nikon FM2 · HC-110 dilution B</div></div>
+        <span class="badge b-scan">Scanning</span>
+        <div class="right">12 / 36 frames rated</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>Recent keepers</h2><a href="roll-detail.html">Open roll #044</a></div>
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-top"><div><h3>Frame 12 · Roll #044</h3><div class="meta">Tri-X 400 · f/2.8 · 1/250</div></div><span class="stars">★★★★★</span></div>
+        <div class="meta">Street · Athens · Rain</div>
+      </div>
+      <div class="card">
+        <div class="card-top"><div><h3>Frame 27 · Roll #043</h3><div class="meta">Portra 160 · f/4 · 1/125</div></div><span class="stars">★★★★<span class="off">★</span></span></div>
+        <div class="meta">Travel · Berlin</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+</body>
+</html>

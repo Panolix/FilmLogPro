@@ -1,0 +1,142 @@
+import { useMemo } from "react";
+import { useStore } from "../../store";
+import { stockById } from "../../stocks";
+import { statusBadgeClass } from "../rolls/RollsScreen";
+
+const STATUS_LABEL: Record<string, string> = {
+  loaded: "Shooting",
+  shot: "Awaiting dev",
+  developed: "To scan",
+  scanned: "Scanning",
+  archived: "Archived",
+};
+
+export default function Dashboard() {
+  const vaultInfo = useStore((s) => s.vaultInfo);
+  const rolls = useStore((s) => s.rolls);
+  const gear = useStore((s) => s.gear);
+  const chemistry = useStore((s) => s.chemistry);
+  const openRoll = useStore((s) => s.openRoll);
+  const setPaletteOpen = useStore((s) => s.setPaletteOpen);
+
+  const data = useMemo(() => {
+    const list = rolls ?? [];
+    const loaded = list.filter((r) => r.status === "loaded");
+    const awaiting = list.filter((r) => r.status === "shot");
+    const frames = list.flatMap((r) => r.frames);
+    const keepers = frames.filter((f) => f.keeper);
+    const keeperRate = frames.length ? Math.round((keepers.length / frames.length) * 100) : null;
+    const active = list.filter((r) => r.status !== "archived").slice(0, 6);
+    const recentKeepers = list
+      .flatMap((r) => r.frames.filter((f) => f.keeper).map((f) => ({ roll: r, frame: f })))
+      .sort((a, b) => b.roll.number - a.roll.number)
+      .slice(0, 4);
+    const alerts = (chemistry?.chemistry ?? [])
+      .filter((c) => c.capacityRolls && c.usedRolls >= c.capacityRolls * 0.75)
+      .map((c) => `${c.name} at ${Math.round((c.usedRolls / (c.capacityRolls ?? 1)) * 100)}% capacity`);
+    return { loaded, awaiting, keeperRate, active, recentKeepers, alerts };
+  }, [rolls, chemistry]);
+
+  const cameraName = (id?: string): string => {
+    if (!id) return "—";
+    return gear?.cameras.find((c) => c.id === id)?.name ?? "—";
+  };
+
+  return (
+    <>
+      <div className="topbar">
+        <div>
+          <h1>Dashboard</h1>
+          <div className="sub">Vault ready · {vaultInfo?.path}</div>
+        </div>
+        <div className="actions">
+          <button className="search" onClick={() => setPaletteOpen(true)}>
+            Search everything…<kbd>Ctrl K</kbd>
+          </button>
+        </div>
+      </div>
+
+      <div className="stat-row">
+        <div className="stat-card">
+          <div className="label">Rolls in vault</div>
+          <div className="value">{rolls?.length ?? 0}</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">In cameras</div>
+          <div className="value">{data.loaded.length}</div>
+          <div className="note">rolls currently loaded</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">Awaiting development</div>
+          <div className="value">{data.awaiting.length}</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">Keeper rate</div>
+          <div className="value">{data.keeperRate != null ? `${data.keeperRate}%` : "—"}</div>
+          <div className="note">{data.keeperRate != null ? "of rated frames" : "rate some frames first"}</div>
+        </div>
+      </div>
+
+      {data.alerts.length > 0 && (
+        <section>
+          <div className="section-head"><h2>Attention</h2></div>
+          <div className="row-list">
+            {data.alerts.map((alert) => (
+              <div className="row-item" key={alert}>
+                <div className="grow"><div className="title">{alert}</div></div>
+                <span className="res res-warn">Watch</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <div className="section-head"><h2>Active rolls</h2></div>
+        {data.active.length === 0 ? (
+          <div className="panel empty-state">No active rolls — create one from the Rolls screen when you load film.</div>
+        ) : (
+          <div className="row-list">
+            {data.active.map((roll) => (
+              <div className="row-item" key={roll.id} onClick={() => openRoll(roll.id)}>
+                <div className="grow">
+                  <div className="title">
+                    #{String(roll.number).padStart(3, "0")} — {stockById(roll.stockRef).name} @ {roll.ei}
+                  </div>
+                  <div className="sub">{cameraName(roll.cameraId)} · loaded {roll.dateLoaded}</div>
+                </div>
+                <span className={`badge ${statusBadgeClass(roll.status)}`}>{STATUS_LABEL[roll.status]}</span>
+                <div className="right">{roll.frames.length ? `${roll.frames.length} frames` : "no scans"}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <div className="section-head"><h2>Recent keepers</h2></div>
+        {data.recentKeepers.length === 0 ? (
+          <div className="panel empty-state">No keepers flagged yet — rate frames on a roll to build this list.</div>
+        ) : (
+          <div className="card-grid">
+            {data.recentKeepers.map(({ roll, frame }) => (
+              <div className="card" key={`${roll.id}-${frame.index}`} onClick={() => openRoll(roll.id)}>
+                <div className="card-top">
+                  <div>
+                    <h3>Frame {frame.index} · Roll #{String(roll.number).padStart(3, "0")}</h3>
+                    <div className="meta">
+                      {stockById(roll.stockRef).name}
+                      {frame.tags.length ? ` · ${frame.tags.join(" · ")}` : ""}
+                    </div>
+                  </div>
+                  <span className="flag">⚑</span>
+                </div>
+                {frame.note && <div className="meta">{frame.note}</div>}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
+  );
+}

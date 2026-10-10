@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FilmLogPro — Mockups</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body style="justify-content:center">
+
+<main style="max-width:860px">
+  <div class="topbar">
+    <div>
+      <h1>FilmLogPro — UI mockups</h1>
+      <div class="sub">Click any screen to open it · current working style first</div>
+    </div>
+  </div>
+
+  <div class="card-grid" style="grid-template-columns:1fr 1fr">
+    <a class="card" href="dashboard.html">
+      <div class="card-top">
+        <h3>Dashboard</h3>
+        <span class="badge b-loaded">Start here</span>
+      </div>
+      <div class="meta">What's loaded in which camera, active rolls, lab queue, recent keepers.</div>
+    </a>
+    <a class="card" href="rolls.html">
+      <div class="card-top"><h3>Rolls</h3></div>
+      <div class="meta">Filterable roll grid with film-stock color chips, dev data and lifecycle borders.</div>
+    </a>
+    <a class="card" href="roll-detail.html">
+      <div class="card-top"><h3>Roll detail</h3></div>
+      <div class="meta">Contact-sheet filmstrip, frame ratings, tags, notes, grain preset &amp; export actions.</div>
+    </a>
+    <a class="card" href="gear.html">
+      <div class="card-top"><h3>Gear</h3></div>
+      <div class="meta">Cameras &amp; lenses with condition, what's loaded where, and a maintenance log.</div>
+    </a>
+    <a class="card" href="stats.html">
+      <div class="card-top"><h3>Stats</h3></div>
+      <div class="meta">Rolls by stock, camera usage, monthly activity, cost-per-keeper spend table.</div>
+    </a>
+    <a class="card" href="dev-log.html">
+      <div class="card-top"><h3>Dev log</h3></div>
+      <div class="meta">Development sessions with recipes and outcomes, plus your personally adjusted times.</div>
+    </a>
+    <a class="card" href="chemistry.html">
+      <div class="card-top"><h3>Chemistry</h3></div>
+      <div class="meta">Film stock in the freezer, developers on the shelf — capacity, expiry, shopping list.</div>
+    </a>
+    <a class="card" href="settings.html">
+      <div class="card-top"><h3>Settings</h3></div>
+      <div class="meta">Vault &amp; backups, scan import, appearance, suite integrations, data export.</div>
+    </a>
+  </div>
+
+  <section style="margin-top:34px">
+    <div class="section-head"><h2 style="font-size:15px;font-weight:600">Style variants — same app, three looks</h2></div>
+    <div class="card-grid" style="grid-template-columns:1fr 1fr 1fr">
+      <a class="card" href="variants/a-light/dashboard.html">
+        <div class="card-top"><h3>A · Studio Light</h3></div>
+        <div class="meta">Clean light theme, white cards, hairline borders. Lightroom-adjacent. Dashboard + roll detail.</div>
+      </a>
+      <a class="card" href="variants/b-archive/dashboard.html">
+        <div class="card-top"><h3>B · Darkroom Ledger</h3></div>
+        <div class="meta">Cream paper, serif + mono type, stamped tags, ledger tables. Feels like a printed logbook.</div>
+      </a>
+      <a class="card" href="variants/c-pro/dashboard.html">
+        <div class="card-top"><h3>C · Pro Console</h3></div>
+        <div class="meta">Dense dark tool: slate surfaces, cyan accent, segmented controls. Capture-One energy.</div>
+      </a>
+    </div>
+  </section>
+
+  <div class="panel" style="margin-top:8px">
+    <h2>Design notes</h2>
+    <div class="meta" style="line-height:1.9">
+      Same City Frame design language as DarkroomPro: black surfaces, <b style="color:var(--accent)">film-amber</b> accent, Inter.<br>
+      Film stocks are color-coded everywhere (chips, bars, cards) so a roll is recognizable at a glance.<br>
+      The roll lifecycle drives everything: <b>Loaded → Shot → Developed → Scanned → Archived</b>.<br>
+      Data model: Gear → Rolls → Frames, one JSON file per roll in a Vault folder — same local-first pattern as TeacherPro.
+    </div>
+  </div>
+</main>
+
+</body>
+</html>

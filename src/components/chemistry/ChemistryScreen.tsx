@@ -1,0 +1,377 @@
+import { useState } from "react";
+import Modal from "../Modal";
+import { useStore } from "../../store";
+import { STOCKS, stockLabel } from "../../stocks";
+import type { ChemistryItem, ChemistryKind } from "../../types";
+
+const KINDS: { value: ChemistryKind; label: string }[] = [
+  { value: "bw-dev", label: "B&W developer" },
+  { value: "color-kit", label: "Color kit" },
+  { value: "fixer", label: "Fixer" },
+  { value: "wetting", label: "Wetting agent" },
+  { value: "stop", label: "Stop bath" },
+  { value: "other", label: "Other" },
+];
+
+function capacityStatus(item: ChemistryItem): { label: string; cls: string } | null {
+  if (item.capacityRolls == null || item.capacityRolls <= 0) return null;
+  if (item.usedRolls >= item.capacityRolls) return { label: "Exhausted", cls: "res-bad" };
+  if (item.usedRolls >= item.capacityRolls * 0.75) return { label: "Watch", cls: "res-warn" };
+  return { label: "Active", cls: "res-good" };
+}
+
+function AddChemistryModal({ onClose }: { onClose: () => void }) {
+  const addChemistryItem = useStore((s) => s.addChemistryItem);
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<ChemistryKind>("bw-dev");
+  const [mixedDate, setMixedDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dilution, setDilution] = useState("");
+  const [capacity, setCapacity] = useState("");
+  const [price, setPrice] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      await addChemistryItem({
+        name: name.trim(),
+        kind,
+        mixedDate,
+        dilution: dilution.trim() || undefined,
+        capacityRolls: capacity ? Number(capacity) : undefined,
+        pricePerRoll: price ? Number(price) : undefined,
+        status: "active",
+      });
+      onClose();
+    } catch (error) {
+      window.alert(`Failed: ${error}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title="Add chemistry" onClose={onClose}>
+      <div className="form-grid">
+        <label className="form-field span-2">
+          <span>Name (must match Dev log developer for auto-counting)</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="e.g. D-76 1+1" />
+        </label>
+        <label className="form-field">
+          <span>Type</span>
+          <select value={kind} onChange={(e) => setKind(e.target.value as ChemistryKind)}>
+            {KINDS.map((k) => (
+              <option key={k.value} value={k.value}>{k.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Mixed / opened</span>
+          <input type="date" value={mixedDate} onChange={(e) => setMixedDate(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>Dilution</span>
+          <input value={dilution} onChange={(e) => setDilution(e.target.value)} placeholder="1+1" />
+        </label>
+        <label className="form-field">
+          <span>Capacity (rolls)</span>
+          <input type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>Cost per roll (€, optional)</span>
+          <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+        </label>
+      </div>
+      <div className="modal-foot">
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={() => void submit()} disabled={saving || !name.trim()}>
+          {saving ? "Saving…" : "Add"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function AddStockModal({ onClose }: { onClose: () => void }) {
+  const addFilmStockEntry = useStore((s) => s.addFilmStockEntry);
+  const [stockRef, setStockRef] = useState(STOCKS[0].id);
+  const [rollsLeft, setRollsLeft] = useState("1");
+  const [expiry, setExpiry] = useState("");
+  const [storage, setStorage] = useState<"freezer" | "fridge" | "shelf">("fridge");
+  const [price, setPrice] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      await addFilmStockEntry({
+        stockRef,
+        rollsLeft: Number(rollsLeft) || 0,
+        expiry: expiry || undefined,
+        storage,
+        pricePerRoll: price ? Number(price) : undefined,
+      });
+      onClose();
+    } catch (error) {
+      window.alert(`Failed: ${error}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title="Add film to stock" onClose={onClose}>
+      <div className="form-grid">
+        <label className="form-field span-2">
+          <span>Film stock</span>
+          <select value={stockRef} onChange={(e) => setStockRef(e.target.value)}>
+            {STOCKS.map((s) => (
+              <option key={s.id} value={s.id}>{stockLabel(s.id)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Rolls left</span>
+          <input type="number" value={rollsLeft} onChange={(e) => setRollsLeft(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>Expiry</span>
+          <input value={expiry} onChange={(e) => setExpiry(e.target.value)} placeholder="04/2028" />
+        </label>
+        <label className="form-field">
+          <span>Storage</span>
+          <select value={storage} onChange={(e) => setStorage(e.target.value as "freezer" | "fridge" | "shelf")}>
+            <option value="freezer">Freezer</option>
+            <option value="fridge">Fridge</option>
+            <option value="shelf">Shelf</option>
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Price per roll (€, optional)</span>
+          <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+        </label>
+      </div>
+      <div className="modal-foot">
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={() => void submit()} disabled={saving}>
+          {saving ? "Saving…" : "Add"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export default function ChemistryScreen() {
+  const chemistry = useStore((s) => s.chemistry);
+  const updateFilmStockEntry = useStore((s) => s.updateFilmStockEntry);
+  const deleteFilmStockEntry = useStore((s) => s.deleteFilmStockEntry);
+  const updateChemistryItem = useStore((s) => s.updateChemistryItem);
+  const deleteChemistryItem = useStore((s) => s.deleteChemistryItem);
+  const addShoppingItem = useStore((s) => s.addShoppingItem);
+  const toggleShoppingItem = useStore((s) => s.toggleShoppingItem);
+  const deleteShoppingItem = useStore((s) => s.deleteShoppingItem);
+
+  const [showChem, setShowChem] = useState(false);
+  const [showStock, setShowStock] = useState(false);
+  const [shoppingInput, setShoppingInput] = useState("");
+
+  if (!chemistry) {
+    return <div className="topbar"><div><h1>Chemistry</h1><div className="sub">Loading vault…</div></div></div>;
+  }
+
+  const rollsInStock = chemistry.filmStock.reduce((n, f) => n + f.rollsLeft, 0);
+  const watchCount = chemistry.chemistry.filter((c) => capacityStatus(c)?.cls === "res-warn").length;
+  const reorderCount = chemistry.shoppingList.filter((s) => !s.done).length;
+
+  return (
+    <>
+      <div className="topbar">
+        <div>
+          <h1>Chemistry &amp; film stock</h1>
+          <div className="sub">Freezer, fridge and the darkroom shelf</div>
+        </div>
+        <div className="actions">
+          <button className="btn" onClick={() => setShowStock(true)}>+ Add film stock</button>
+          <button className="btn primary" onClick={() => setShowChem(true)}>+ Add chemistry</button>
+        </div>
+      </div>
+
+      <div className="stat-row">
+        <div className="stat-card">
+          <div className="label">Film rolls in stock</div>
+          <div className="value">{rollsInStock}</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">Chemistry items</div>
+          <div className="value">{chemistry.chemistry.length}</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">Near exhaustion</div>
+          <div className="value">{watchCount}</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">Reorder pending</div>
+          <div className="value">{reorderCount}</div>
+          <div className="note">items on the shopping list</div>
+        </div>
+      </div>
+
+      <section>
+        <div className="section-head"><h2>Film stock</h2></div>
+        {chemistry.filmStock.length === 0 ? (
+          <div className="panel empty-state">No film in the inventory yet.</div>
+        ) : (
+          <div className="table-card">
+            <table>
+              <thead>
+                <tr><th>Stock</th><th>Rolls left</th><th>Expiry</th><th>Storage</th><th>Status</th><th></th></tr>
+              </thead>
+              <tbody>
+                {chemistry.filmStock.map((entry) => {
+                  const status =
+                    entry.rollsLeft === 0
+                      ? { label: "Out of stock", cls: "res-bad" }
+                      : entry.rollsLeft <= 2
+                        ? { label: "Low", cls: "res-warn" }
+                        : { label: "OK", cls: "res-good" };
+                  return (
+                    <tr key={entry.stockRef}>
+                      <td><b>{stockLabel(entry.stockRef)}</b></td>
+                      <td>
+                        <span className="row-actions">
+                          <button
+                            className="btn"
+                            onClick={() => void updateFilmStockEntry(entry.stockRef, { rollsLeft: Math.max(0, entry.rollsLeft - 1) })}
+                          >
+                            −
+                          </button>
+                          {entry.rollsLeft}
+                          <button
+                            className="btn"
+                            onClick={() => void updateFilmStockEntry(entry.stockRef, { rollsLeft: entry.rollsLeft + 1 })}
+                          >
+                            +
+                          </button>
+                        </span>
+                      </td>
+                      <td>{entry.expiry ?? "—"}</td>
+                      <td>{entry.storage}</td>
+                      <td><span className={`res ${status.cls}`}>{status.label}</span></td>
+                      <td>
+                        <button className="btn ghost" onClick={() => void deleteFilmStockEntry(entry.stockRef)}>Remove</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <div className="section-head">
+          <h2>Chemistry</h2>
+          <span className="more">usage auto-counted from Dev log sessions (by name match)</span>
+        </div>
+        {chemistry.chemistry.length === 0 ? (
+          <div className="panel empty-state">No chemistry tracked yet.</div>
+        ) : (
+          <div className="card-grid">
+            {chemistry.chemistry.map((item) => {
+              const status = capacityStatus(item);
+              const pct = item.capacityRolls ? Math.min(100, Math.round((item.usedRolls / item.capacityRolls) * 100)) : 0;
+              return (
+                <div className="card" key={item.id}>
+                  <div className="card-top">
+                    <div>
+                      <h3>{item.name}</h3>
+                      <div className="meta">
+                        {KINDS.find((k) => k.value === item.kind)?.label}
+                        {item.mixedDate ? ` · mixed ${item.mixedDate}` : ""}
+                        {item.dilution ? ` · ${item.dilution}` : ""}
+                      </div>
+                    </div>
+                    {status && <span className={`res ${status.cls}`}>{status.label}</span>}
+                  </div>
+                  {item.capacityRolls ? (
+                    <>
+                      <div className="progress"><i style={{ width: `${pct}%` }} /></div>
+                      <div className="progress-label">
+                        <span>{item.usedRolls} of ~{item.capacityRolls} rolls</span>
+                        <span>{pct}%</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="meta" style={{ marginTop: 8 }}>{item.usedRolls} rolls logged</div>
+                  )}
+                  <div className="btn-row" style={{ marginTop: 12 }}>
+                    <button className="btn" onClick={() => void updateChemistryItem(item.id, { usedRolls: Math.max(0, item.usedRolls - 1) })}>−1</button>
+                    <button className="btn" onClick={() => void updateChemistryItem(item.id, { usedRolls: item.usedRolls + 1 })}>+1</button>
+                    <button className="btn ghost" onClick={() => void deleteChemistryItem(item.id)}>Remove</button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <div className="section-head"><h2>Shopping list</h2></div>
+        <div className="panel">
+          <div className="shopping-row">
+            <input
+              className="input wide"
+              value={shoppingInput}
+              onChange={(e) => setShoppingInput(e.target.value)}
+              placeholder="e.g. Portra 400 × 5"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && shoppingInput.trim()) {
+                  void addShoppingItem(shoppingInput.trim());
+                  setShoppingInput("");
+                }
+              }}
+            />
+            <button
+              className="btn primary"
+              onClick={() => {
+                if (shoppingInput.trim()) {
+                  void addShoppingItem(shoppingInput.trim());
+                  setShoppingInput("");
+                }
+              }}
+            >
+              Add
+            </button>
+          </div>
+          {chemistry.shoppingList.length === 0 ? (
+            <div className="meta" style={{ marginTop: 10 }}>Nothing on the list.</div>
+          ) : (
+            <div className="row-list" style={{ marginTop: 12 }}>
+              {chemistry.shoppingList.map((item) => (
+                <div className="row-item" key={item.id}>
+                  <span
+                    className={`chip${item.done ? " on" : ""}`}
+                    onClick={() => void toggleShoppingItem(item.id)}
+                    role="button"
+                  >
+                    {item.done ? "✓" : "○"}
+                  </span>
+                  <div className="grow">
+                    <div className="title" style={{ textDecoration: item.done ? "line-through" : "none" }}>{item.text}</div>
+                  </div>
+                  <button className="btn ghost" onClick={() => void deleteShoppingItem(item.id)}>Remove</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {showChem && <AddChemistryModal onClose={() => setShowChem(false)} />}
+      {showStock && <AddStockModal onClose={() => setShowStock(false)} />}
+    </>
+  );
+}

@@ -1,0 +1,128 @@
+import { useEffect, useMemo, useState } from "react";
+import { useStore } from "../store";
+import { stockLabel } from "../stocks";
+
+interface Result {
+  kind: "roll" | "frame" | "gear" | "session";
+  id: string;
+  title: string;
+  sub: string;
+}
+
+export default function CommandPalette() {
+  const rolls = useStore((s) => s.rolls);
+  const gear = useStore((s) => s.gear);
+  const sessions = useStore((s) => s.sessions);
+  const openRoll = useStore((s) => s.openRoll);
+  const setScreen = useStore((s) => s.setScreen);
+  const setPaletteOpen = useStore((s) => s.setPaletteOpen);
+  const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState(0);
+
+  const results = useMemo<Result[]>(() => {
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const all: Result[] = [];
+
+    for (const roll of rolls ?? []) {
+      all.push({
+        kind: "roll",
+        id: roll.id,
+        title: `#${String(roll.number).padStart(3, "0")} — ${stockLabel(roll.stockRef)} @ ${roll.ei}`,
+        sub: `${roll.status} · ${roll.dateLoaded}${roll.location ? ` · ${roll.location}` : ""}`,
+      });
+      for (const frame of roll.frames) {
+        if (frame.tags.length || frame.note) {
+          all.push({
+            kind: "frame",
+            id: `${roll.id}:${frame.index}`,
+            title: `#${String(roll.number).padStart(3, "0")} · Frame ${frame.index}`,
+            sub: [...frame.tags, frame.note].filter(Boolean).join(" · "),
+          });
+        }
+      }
+    }
+    for (const camera of gear?.cameras ?? []) {
+      all.push({ kind: "gear", id: camera.id, title: camera.name, sub: `camera · ${camera.mount}` });
+    }
+    for (const lens of gear?.lenses ?? []) {
+      all.push({ kind: "gear", id: lens.id, title: lens.designation, sub: `lens · ${lens.mount}` });
+    }
+    for (const session of sessions ?? []) {
+      all.push({
+        kind: "session",
+        id: session.id,
+        title: `${session.date} — ${session.kind === "lab" ? "Lab" : session.developer}`,
+        sub: session.notes ?? session.results.map((r) => r.verdict).join(", "),
+      });
+    }
+
+    if (terms.length === 0) {
+      return all.filter((r) => r.kind === "roll").slice(0, 8);
+    }
+    return all
+      .filter((r) => {
+        const haystack = `${r.title} ${r.sub}`.toLowerCase();
+        return terms.every((t) => haystack.includes(t));
+      })
+      .slice(0, 12);
+  }, [query, rolls, gear, sessions]);
+
+  useEffect(() => {
+    setCursor(0);
+  }, [query]);
+
+  const activate = (result: Result) => {
+    if (result.kind === "roll") openRoll(result.id);
+    if (result.kind === "frame") openRoll(result.id.split(":")[0]);
+    if (result.kind === "gear") setScreen("gear");
+    if (result.kind === "session") setScreen("devlog");
+    setPaletteOpen(false);
+  };
+
+  return (
+    <div
+      className="modal-backdrop palette-backdrop"
+      onMouseDown={() => setPaletteOpen(false)}
+    >
+      <div className="palette" onMouseDown={(e) => e.stopPropagation()}>
+        <input
+          className="palette-input"
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search rolls, frames, gear, dev sessions…"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setPaletteOpen(false);
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setCursor((c) => Math.min(c + 1, results.length - 1));
+            }
+            if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setCursor((c) => Math.max(0, c - 1));
+            }
+            if (e.key === "Enter" && results[cursor]) activate(results[cursor]);
+          }}
+        />
+        <div className="palette-results">
+          {results.length === 0 && <div className="palette-empty">No matches</div>}
+          {results.map((result, index) => (
+            <div
+              key={`${result.kind}-${result.id}`}
+              className={`palette-item${index === cursor ? " sel" : ""}`}
+              onMouseEnter={() => setCursor(index)}
+              onClick={() => activate(result)}
+            >
+              <span className={`res res-flat palette-kind`}>{result.kind}</span>
+              <div className="grow">
+                <div className="title">{result.title}</div>
+                <div className="sub">{result.sub}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="palette-foot">↑↓ navigate · ↵ open · esc close</div>
+      </div>
+    </div>
+  );
+}

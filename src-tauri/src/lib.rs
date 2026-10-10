@@ -1,0 +1,584 @@
+use serde::Serialize;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
+use tauri::State;
+
+const VAULT_DIRS: &[&str] = &["Rolls", "Dev Sessions", "Exports", "Trash", ".filmlogpro"];
+const GEAR_FILE: &str = "gear.json";
+const CHEMISTRY_FILE: &str = "chemistry.json";
+
+#[derive(Default)]
+pub struct VaultState(Mutex<Option<PathBuf>>);
+
+#[derive(Serialize)]
+pub struct VaultInfo {
+    path: String,
+    rolls: u32,
+    sessions: u32,
+}
+
+fn count_json_files(dir: &Path) -> u32 {
+    let mut count = 0;
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() && path.extension().map(|e| e == "json").unwrap_or(false) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn build_info(path: &Path) -> VaultInfo {
+    VaultInfo {
+        path: path.to_string_lossy().to_string(),
+        rolls: count_json_files(&path.join("Rolls")),
+        sessions: count_json_files(&path.join("Dev Sessions")),
+    }
+}
+
+fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
+    let rel_trimmed = rel.trim_start_matches(['/', '\\']);
+    let mut out = root.to_path_buf();
+    for comp in Path::new(rel_trimmed).components() {
+        match comp {
+            Component::Normal(part) => out.push(part),
+            _ => return Err(format!("Invalid path component in: {}", rel)),
+        }
+    }
+    Ok(out)
+}
+
+fn with_vault<F, T>(state: &VaultState, f: F) -> Result<T, String>
+where
+    F: FnOnce(&Path) -> Result<T, String>,
+{
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    match guard.as_ref() {
+        Some(root) => f(root),
+        None => Err("No vault selected".to_string()),
+    }
+}
+
+fn init_vault_at(root: &Path) -> Result<VaultInfo, String> {
+    if !root.is_dir() {
+        return Err(format!("Not a directory: {}", root.display()));
+    }
+    for dir in VAULT_DIRS {
+        fs::create_dir_all(root.join(dir))
+            .map_err(|e| format!("Failed to create {}: {}", dir, e))?;
+    }
+    let gear = root.join(GEAR_FILE);
+    if !gear.exists() {
+        fs::write(&gear, r#"{"cameras":[],"lenses":[],"maintenance":[]}"#)
+            .map_err(|e| format!("Failed to seed gear.json: {}", e))?;
+    }
+    let chemistry = root.join(CHEMISTRY_FILE);
+    if !chemistry.exists() {
+        fs::write(
+            &chemistry,
+            r#"{"filmStock":[],"chemistry":[],"shoppingList":[]}"#,
+        )
+        .map_err(|e| format!("Failed to seed chemistry.json: {}", e))?;
+    }
+    Ok(build_info(root))
+}
+
+#[tauri::command]
+fn init_vault(path: String, state: State<'_, VaultState>) -> Result<VaultInfo, String> {
+    let root = PathBuf::from(&path);
+    let info = init_vault_at(&root)?;
+    *state.0.lock().map_err(|e| e.to_string())? = Some(root);
+    Ok(info)
+}
+
+#[tauri::command]
+fn get_vault(state: State<'_, VaultState>) -> Result<Option<VaultInfo>, String> {
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    Ok(guard.as_ref().map(|root| build_info(root)))
+}
+
+fn read_json_at(root: &Path, rel_path: &str) -> Result<serde_json::Value, String> {
+    let path = safe_join(root, rel_path)?;
+    let raw =
+        fs::read_to_string(&path).map_err(|e| format!("Failed to read {}: {}", rel_path, e))?;
+    serde_json::from_str(&raw).map_err(|e| format!("Invalid JSON in {}: {}", rel_path, e))
+}
+
+#[tauri::command]
+fn read_json(rel_path: String, state: State<'_, VaultState>) -> Result<serde_json::Value, String> {
+    with_vault(&state, |root| read_json_at(root, &rel_path))
+}
+
+fn write_json_at(root: &Path, rel_path: &str, value: &serde_json::Value) -> Result<(), String> {
+    let path = safe_join(root, rel_path)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create folder: {}", e))?;
+    }
+    let serialized =
+        serde_json::to_string_pretty(value).map_err(|e| format!("Failed to serialize: {}", e))?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, serialized).map_err(|e| format!("Failed to write: {}", e))?;
+    fs::rename(&tmp, &path).map_err(|e| format!("Failed to finalize write: {}", e))
+}
+
+#[tauri::command]
+fn write_json(
+    rel_path: String,
+    value: serde_json::Value,
+    state: State<'_, VaultState>,
+) -> Result<(), String> {
+    with_vault(&state, |root| write_json_at(root, &rel_path, &value))
+}
+
+#[tauri::command]
+fn list_json(rel_dir: String, state: State<'_, VaultState>) -> Result<Vec<String>, String> {
+    with_vault(&state, |root| {
+        let dir = safe_join(root, &rel_dir)?;
+        let mut names = Vec::new();
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file() && path.extension().map(|e| e == "json").unwrap_or(false) {
+                    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                        names.push(name.to_string());
+                    }
+                }
+            }
+        }
+        names.sort();
+        Ok(names)
+    })
+}
+
+fn trash_file_at(root: &Path, rel_path: &str) -> Result<(), String> {
+    let path = safe_join(root, rel_path)?;
+    if !path.exists() {
+        return Ok(());
+    }
+    let trash = root.join("Trash");
+    fs::create_dir_all(&trash).map_err(|e| format!("Failed to create Trash: {}", e))?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("Invalid file name")?;
+    let rel_norm = rel_path.replace('\\', "/");
+    let origin = rel_norm.split('/').next().unwrap_or("").to_string();
+    let trashed_name = if origin.is_empty() || origin == name {
+        name.to_string()
+    } else {
+        format!("{}__{}", origin, name)
+    };
+    let mut target = trash.join(&trashed_name);
+    let mut suffix = stamp;
+    while target.exists() {
+        target = trash.join(format!("{}-{}", trashed_name, suffix));
+        suffix += 1;
+    }
+    fs::rename(&path, &target).map_err(|e| format!("Failed to move to Trash: {}", e))
+}
+
+#[tauri::command]
+fn trash_file(rel_path: String, state: State<'_, VaultState>) -> Result<(), String> {
+    with_vault(&state, |root| trash_file_at(root, &rel_path))
+}
+
+#[derive(Serialize)]
+struct TrashItem {
+    name: String,
+    origin: Option<String>,
+}
+
+const TRASH_ORIGINS: [&str; 3] = ["Rolls", "Dev Sessions", "Exports"];
+
+fn list_trash_at(root: &Path) -> Result<Vec<TrashItem>, String> {
+    let trash = root.join("Trash");
+    let mut items: Vec<TrashItem> = Vec::new();
+    if let Ok(entries) = fs::read_dir(&trash) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                let origin = name.split("__").next().and_then(|prefix| {
+                    if TRASH_ORIGINS.contains(&prefix) {
+                        Some(prefix.to_string())
+                    } else {
+                        None
+                    }
+                });
+                items.push(TrashItem {
+                    name: name.to_string(),
+                    origin,
+                });
+            }
+        }
+    }
+    items.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(items)
+}
+
+#[tauri::command]
+fn list_trash(state: State<'_, VaultState>) -> Result<Vec<TrashItem>, String> {
+    with_vault(&state, |root| list_trash_at(root))
+}
+
+fn restore_from_trash_at(root: &Path, name: &str) -> Result<(), String> {
+    if name.contains('/') || name.contains('\\') || name.contains("..") {
+        return Err("Invalid file name".to_string());
+    }
+    let src = root.join("Trash").join(name);
+    if !src.is_file() {
+        return Err("File not found in Trash".to_string());
+    }
+    let (origin, file) = match name.split_once("__") {
+        Some((prefix, rest)) if TRASH_ORIGINS.contains(&prefix) => (prefix, rest.to_string()),
+        _ => return Err("Cannot determine original location for this file".to_string()),
+    };
+    let dir = root.join(origin);
+    fs::create_dir_all(&dir).map_err(|e| format!("Failed to open folder: {}", e))?;
+    let mut target = dir.join(&file);
+    let mut suffix = 1;
+    while target.exists() {
+        target = dir.join(format!("restored-{}-{}", suffix, file));
+        suffix += 1;
+    }
+    fs::rename(&src, &target).map_err(|e| format!("Failed to restore: {}", e))
+}
+
+#[tauri::command]
+fn restore_from_trash(name: String, state: State<'_, VaultState>) -> Result<(), String> {
+    with_vault(&state, |root| restore_from_trash_at(root, &name))
+}
+
+fn delete_permanent_at(root: &Path, name: &str) -> Result<(), String> {
+    if name.contains('/') || name.contains('\\') || name.contains("..") {
+        return Err("Invalid file name".to_string());
+    }
+    let path = root.join("Trash").join(name);
+    if path.is_file() {
+        fs::remove_file(&path).map_err(|e| format!("Failed to delete: {}", e))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn delete_permanent(name: String, state: State<'_, VaultState>) -> Result<(), String> {
+    with_vault(&state, |root| delete_permanent_at(root, &name))
+}
+
+fn copy_json_dir(src_dir: &Path, dest_dir: &Path) -> Result<u32, String> {
+    let mut copied = 0;
+    if !src_dir.is_dir() {
+        return Ok(0);
+    }
+    fs::create_dir_all(dest_dir).map_err(|e| format!("Failed to create backup folder: {}", e))?;
+    let entries = fs::read_dir(src_dir)
+        .map_err(|e| format!("Failed to read {}: {}", src_dir.display(), e))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() && path.extension().map(|e| e == "json").unwrap_or(false) {
+            if let Some(name) = path.file_name() {
+                fs::copy(&path, dest_dir.join(name))
+                    .map_err(|e| format!("Failed to copy {}: {}", name.to_string_lossy(), e))?;
+                copied += 1;
+            }
+        }
+    }
+    Ok(copied)
+}
+
+fn list_scan_files_at(dir: &Path) -> Result<Vec<String>, String> {
+    if !dir.is_dir() {
+        return Err(format!("Not a directory: {}", dir.display()));
+    }
+    let mut files = Vec::new();
+    let entries = fs::read_dir(dir).map_err(|e| format!("Failed to read folder: {}", e))?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let ext = p
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if matches!(
+            ext.as_str(),
+            "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp" | "avif"
+        ) {
+            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+                files.push(name.to_string());
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+#[tauri::command]
+fn list_scan_files(path: String) -> Result<Vec<String>, String> {
+    list_scan_files_at(&PathBuf::from(&path))
+}
+
+fn backup_vault_at(root: &Path) -> Result<String, String> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .map_err(|e| e.to_string())?;
+    let backup_dir = root
+        .join(".filmlogpro")
+        .join("backups")
+        .join(format!("backup-{}", stamp));
+    fs::create_dir_all(&backup_dir)
+        .map_err(|e| format!("Failed to create backup folder: {}", e))?;
+    let mut total = 0;
+    total += copy_json_dir(root, &backup_dir)?;
+    total += copy_json_dir(&root.join("Rolls"), &backup_dir.join("Rolls"))?;
+    total += copy_json_dir(&root.join("Dev Sessions"), &backup_dir.join("Dev Sessions"))?;
+    if total == 0 {
+        return Err("Nothing to back up — vault has no JSON files yet".to_string());
+    }
+    Ok(backup_dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn backup_vault(state: State<'_, VaultState>) -> Result<String, String> {
+    with_vault(&state, |root| backup_vault_at(root))
+}
+
+#[tauri::command]
+fn save_text_file(path: String, contents: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    if target.parent().map(|p| !p.is_dir()).unwrap_or(true) {
+        return Err(format!("Folder does not exist: {}", path));
+    }
+    fs::write(&target, contents).map_err(|e| format!("Failed to write file: {}", e))
+}
+
+#[tauri::command]
+fn export_bundle(path: String, state: State<'_, VaultState>) -> Result<(), String> {
+    with_vault(&state, |root| {
+        let mut bundle = serde_json::Map::new();
+        bundle.insert(
+            "exportedAt".to_string(),
+            serde_json::Value::String(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis().to_string())
+                    .unwrap_or_default(),
+            ),
+        );
+        bundle.insert(
+            "version".to_string(),
+            serde_json::Value::String("0.1.0".to_string()),
+        );
+        for rel in [GEAR_FILE, CHEMISTRY_FILE] {
+            let p = root.join(rel);
+            if p.exists() {
+                let raw =
+                    fs::read_to_string(&p).map_err(|e| format!("Failed to read {}: {}", rel, e))?;
+                let value: serde_json::Value = serde_json::from_str(&raw)
+                    .map_err(|e| format!("Invalid JSON in {}: {}", rel, e))?;
+                bundle.insert(rel.trim_end_matches(".json").to_string(), value);
+            }
+        }
+        let mut rolls = Vec::new();
+        if let Ok(entries) = fs::read_dir(root.join("Rolls")) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_file() && p.extension().map(|e| e == "json").unwrap_or(false) {
+                    if let Ok(raw) = fs::read_to_string(&p) {
+                        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) {
+                            rolls.push(value);
+                        }
+                    }
+                }
+            }
+        }
+        bundle.insert("rolls".to_string(), serde_json::Value::Array(rolls));
+        let mut sessions = Vec::new();
+        if let Ok(entries) = fs::read_dir(root.join("Dev Sessions")) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_file() && p.extension().map(|e| e == "json").unwrap_or(false) {
+                    if let Ok(raw) = fs::read_to_string(&p) {
+                        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) {
+                            sessions.push(value);
+                        }
+                    }
+                }
+            }
+        }
+        bundle.insert("sessions".to_string(), serde_json::Value::Array(sessions));
+        let serialized = serde_json::to_string_pretty(&serde_json::Value::Object(bundle))
+            .map_err(|e| format!("Failed to serialize bundle: {}", e))?;
+        fs::write(&path, serialized).map_err(|e| format!("Failed to write bundle: {}", e))
+    })
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_store::Builder::new().build())
+        .manage(VaultState::default())
+        .invoke_handler(tauri::generate_handler![
+            init_vault,
+            get_vault,
+            read_json,
+            write_json,
+            list_json,
+            trash_file,
+            backup_vault,
+            list_scan_files,
+            save_text_file,
+            export_bundle,
+            list_trash,
+            restore_from_trash,
+            delete_permanent
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running FilmLogPro");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn temp_root(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("filmlogpro-test-{}-{}", tag, uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn init_seeds_vault() {
+        let root = temp_root("init");
+        let info = init_vault_at(&root).unwrap();
+        assert_eq!(info.rolls, 0);
+        assert_eq!(info.sessions, 0);
+        assert!(root.join("Rolls").is_dir());
+        assert!(root.join("Dev Sessions").is_dir());
+        assert!(root.join("Trash").is_dir());
+        assert!(root.join("gear.json").is_file());
+        assert!(root.join("chemistry.json").is_file());
+        let gear = fs::read_to_string(root.join("gear.json")).unwrap();
+        assert!(gear.contains("cameras"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn write_read_roundtrip_rejects_traversal() {
+        let root = temp_root("io");
+        init_vault_at(&root).unwrap();
+        write_json_at(&root, "Rolls/r1.json", &serde_json::json!({ "number": 1 })).unwrap();
+        let value = read_json_at(&root, "Rolls/r1.json").unwrap();
+        assert_eq!(value["number"], 1);
+        assert!(read_json_at(&root, "../gear.json").is_err());
+        assert!(safe_join(&root, "..\\gear.json").is_err());
+        assert!(safe_join(&root, "Rolls/../../gear.json").is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn trash_list_restore_roundtrip() {
+        let root = temp_root("trash");
+        init_vault_at(&root).unwrap();
+        write_json_at(&root, "Rolls/r1.json", &serde_json::json!({ "number": 1 })).unwrap();
+        trash_file_at(&root, "Rolls/r1.json").unwrap();
+        assert_eq!(count_json_files(&root.join("Rolls")), 0);
+        let items = list_trash_at(&root).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].origin.as_deref(), Some("Rolls"));
+        restore_from_trash_at(&root, &items[0].name).unwrap();
+        assert_eq!(count_json_files(&root.join("Rolls")), 1);
+        assert!(list_trash_at(&root).unwrap().is_empty());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn trash_collision_gets_unique_names() {
+        let root = temp_root("collision");
+        init_vault_at(&root).unwrap();
+        for number in 1..3 {
+            write_json_at(
+                &root,
+                "Rolls/same.json",
+                &serde_json::json!({ "number": number }),
+            )
+            .unwrap();
+            trash_file_at(&root, "Rolls/same.json").unwrap();
+        }
+        let items = list_trash_at(&root).unwrap();
+        assert_eq!(items.len(), 2);
+        assert_ne!(items[0].name, items[1].name);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn delete_permanent_removes_file() {
+        let root = temp_root("purge");
+        init_vault_at(&root).unwrap();
+        write_json_at(
+            &root,
+            "Dev Sessions/s1.json",
+            &serde_json::json!({ "date": "2026" }),
+        )
+        .unwrap();
+        trash_file_at(&root, "Dev Sessions/s1.json").unwrap();
+        let items = list_trash_at(&root).unwrap();
+        assert_eq!(items[0].origin.as_deref(), Some("Dev Sessions"));
+        delete_permanent_at(&root, &items[0].name).unwrap();
+        assert!(list_trash_at(&root).unwrap().is_empty());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn restore_rejects_unknown_origin() {
+        let root = temp_root("unknown");
+        init_vault_at(&root).unwrap();
+        fs::write(root.join("Trash").join("mystery.json"), "{}").unwrap();
+        let items = list_trash_at(&root).unwrap();
+        assert_eq!(items[0].origin, None);
+        assert!(restore_from_trash_at(&root, "mystery.json").is_err());
+        assert!(delete_permanent_at(&root, "mystery.json").is_ok());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn backup_writes_copy_of_vault() {
+        let root = temp_root("backup");
+        init_vault_at(&root).unwrap();
+        write_json_at(&root, "Rolls/r1.json", &serde_json::json!({ "number": 1 })).unwrap();
+        let backup_path = backup_vault_at(&root).unwrap();
+        let backup = PathBuf::from(&backup_path);
+        assert!(backup.join("gear.json").is_file());
+        assert!(backup.join("Rolls").join("r1.json").is_file());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn scan_filter_lists_only_images() {
+        let root = temp_root("scan");
+        let dir = root.join("scans");
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["a.tif", "b.JPG", "c.png", "d.txt", "e.xmp"] {
+            fs::write(dir.join(name), "x").unwrap();
+        }
+        let files = list_scan_files_at(&dir).unwrap();
+        assert_eq!(files, vec!["a.tif", "b.JPG", "c.png"]);
+        fs::remove_dir_all(&root).unwrap();
+    }
+}

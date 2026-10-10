@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FilmLogPro — Dashboard</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-mark"><span></span></div>
+    <div><strong>FilmLogPro</strong><small>Analog logbook</small></div>
+  </div>
+  <nav>
+    <a href="dashboard.html" class="active"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M1 1.5h6.2v6.2H1zM8.8 1.5H15v6.2H8.8zM1 8.7h6.2v6.2H1zM8.8 8.7H15v6.2H8.8z"/></svg>Dashboard</a>
+    <a href="rolls.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.8" fill="currentColor" stroke="none"/></svg>Rolls<span class="nav-count">47</span></a>
+    <a href="gear.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="4.5" width="13" height="9" rx="2"/><circle cx="8" cy="9" r="2.6"/><path d="M5.5 4.5l1.2-2h2.6l1.2 2"/></svg>Gear<span class="nav-count">9</span></a>
+    <a href="stats.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 14V9M6.5 14V4.5M10.5 14V7M14 14V2.5"/></svg>Stats</a>
+    <div class="nav-sep"></div>
+    <div class="nav-label">Workflow</div>
+    <a href="dev-log.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 1.5h3M7 1.5v4.2L3.2 12a1.8 1.8 0 0 0 1.6 2.7h6.4a1.8 1.8 0 0 0 1.6-2.7L9 5.7V1.5"/><path d="M4.8 10.2h6.4"/></svg>Dev log<span class="nav-count">26</span></a>
+    <a href="chemistry.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 1.8s4.5 5.1 4.5 8.2a4.5 4.5 0 0 1-9 0C3.5 6.9 8 1.8 8 1.8z"/></svg>Chemistry</a>
+    <div class="nav-sep"></div>
+    <a href="settings.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.8v2.1M8 12.1v2.1M1.8 8h2.1M12.1 8h2.1M3.6 3.6l1.5 1.5M10.9 10.9l1.5 1.5M12.4 3.6l-1.5 1.5M5.1 10.9l-1.5 1.5"/></svg>Settings</a>
+  </nav>
+  <div class="vault">
+    <small>Vault</small>
+    <span>D:\FilmVault</span>
+  </div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <div>
+      <h1>Dashboard</h1>
+      <div class="sub">Saturday, 10 October 2026</div>
+    </div>
+    <div class="actions">
+      <div class="search">Search everything…<kbd>Ctrl K</kbd></div>
+      <button class="btn primary">+ New roll</button>
+    </div>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat-card">
+      <div class="label">Rolls this year</div>
+      <div class="value">47</div>
+      <div class="note">1,652 frames logged</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">In cameras</div>
+      <div class="value"><em>2</em></div>
+      <div class="note">Portra 400 · HP5+</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Awaiting development</div>
+      <div class="value">2</div>
+      <div class="note">1 roll at the lab</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Keeper rate</div>
+      <div class="value">31%</div>
+      <div class="note">512 keepers of 1,652</div>
+    </div>
+  </div>
+
+  <section>
+    <div class="section-head">
+      <h2>In cameras</h2>
+      <a href="gear.html">All gear</a>
+    </div>
+    <div class="card-grid">
+      <div class="card s-loaded">
+        <div class="card-top">
+          <div>
+            <h3>Nikon FM2</h3>
+            <div class="meta">50mm f/1.4 Ai</div>
+          </div>
+        </div>
+        <div class="film-chip"><i class="c-portra"></i> Kodak Portra 400 @ EI 400</div>
+        <div class="progress"><i style="width:39%"></i></div>
+        <div class="progress-label"><span>14 / 36 exposed</span><span>since 12 Sep</span></div>
+      </div>
+      <div class="card s-loaded">
+        <div class="card-top">
+          <div>
+            <h3>Canon AE-1 Program</h3>
+            <div class="meta">FD 28mm f/2.8</div>
+          </div>
+        </div>
+        <div class="film-chip"><i class="c-hp5"></i> Ilford HP5+ @ EI 1600</div>
+        <div class="progress"><i style="width:100%"></i></div>
+        <div class="progress-label"><span>36 / 36 exposed</span><span>finished 03 Oct</span></div>
+      </div>
+      <div class="card s-idle">
+        <div class="card-top">
+          <div>
+            <h3>Mamiya 645</h3>
+            <div class="meta">80mm f/2.8 N</div>
+          </div>
+        </div>
+        <div class="meta" style="margin-top:6px">No film loaded</div>
+        <div class="progress"><i style="width:0%"></i></div>
+        <div class="progress-label"><span>0 / 15 exposed</span><span>120 format</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Active rolls</h2>
+      <a href="rolls.html">All rolls</a>
+    </div>
+    <div class="row-list">
+      <div class="row-item">
+        <div class="grow">
+          <div class="title">#047 — Kodak Portra 400</div>
+          <div class="sub">Nikon FM2 · loaded 12 Sep · Athens</div>
+        </div>
+        <span class="badge b-loaded">Shooting</span>
+        <div class="right">updated today</div>
+      </div>
+      <div class="row-item">
+        <div class="grow">
+          <div class="title">#046 — Ilford HP5+ @ 1600</div>
+          <div class="sub">Canon AE-1 · finished 03 Oct · push +2</div>
+        </div>
+        <span class="badge b-dev">Developing</span>
+        <div class="right">D-76 1+1 · due 21:30</div>
+      </div>
+      <div class="row-item">
+        <div class="grow">
+          <div class="title">#045 — Fujifilm Velvia 50</div>
+          <div class="sub">Mamiya 645 · finished 28 Sep</div>
+        </div>
+        <span class="badge b-shot">At the lab</span>
+        <div class="right">E-6 · due 14 Oct</div>
+      </div>
+      <div class="row-item">
+        <div class="grow">
+          <div class="title">#044 — Kodak Tri-X 400</div>
+          <div class="sub">Nikon FM2 · developed 21 Sep · HC-110 dilution B</div>
+        </div>
+        <span class="badge b-scan">Scanning</span>
+        <div class="right">12 / 36 frames rated</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Recent keepers</h2>
+      <a href="roll-detail.html">Open roll #044</a>
+    </div>
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-top">
+          <div>
+            <h3>Frame 12 · Roll #044</h3>
+            <div class="meta">Tri-X 400 · f/2.8 · 1/250</div>
+          </div>
+          <span style="display:flex;gap:8px;align-items:center"><span class="flag">⚑</span><span class="stars">★★★★★</span></span>
+        </div>
+        <div class="tags">
+          <span class="tag">Street</span><span class="tag">Athens</span><span class="tag">Rain</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-top">
+          <div>
+            <h3>Frame 27 · Roll #043</h3>
+            <div class="meta">Portra 160 · f/4 · 1/125</div>
+          </div>
+          <span style="display:flex;gap:8px;align-items:center"><span class="flag">⚑</span><span class="stars">★★★★<span class="off">★</span></span></span>
+        </div>
+        <div class="tags">
+          <span class="tag">Travel</span><span class="tag">Berlin</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+</body>
+</html>

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FilmLogPro — Chemistry</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-mark"><span></span></div>
+    <div><strong>FilmLogPro</strong><small>Analog logbook</small></div>
+  </div>
+  <nav>
+    <a href="dashboard.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M1 1.5h6.2v6.2H1zM8.8 1.5H15v6.2H8.8zM1 8.7h6.2v6.2H1zM8.8 8.7H15v6.2H8.8z"/></svg>Dashboard</a>
+    <a href="rolls.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.8" fill="currentColor" stroke="none"/></svg>Rolls<span class="nav-count">47</span></a>
+    <a href="gear.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="4.5" width="13" height="9" rx="2"/><circle cx="8" cy="9" r="2.6"/><path d="M5.5 4.5l1.2-2h2.6l1.2 2"/></svg>Gear<span class="nav-count">9</span></a>
+    <a href="stats.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 14V9M6.5 14V4.5M10.5 14V7M14 14V2.5"/></svg>Stats</a>
+    <div class="nav-sep"></div>
+    <div class="nav-label">Workflow</div>
+    <a href="dev-log.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 1.5h3M7 1.5v4.2L3.2 12a1.8 1.8 0 0 0 1.6 2.7h6.4a1.8 1.8 0 0 0 1.6-2.7L9 5.7V1.5"/><path d="M4.8 10.2h6.4"/></svg>Dev log<span class="nav-count">26</span></a>
+    <a href="chemistry.html" class="active"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 1.8s4.5 5.1 4.5 8.2a4.5 4.5 0 0 1-9 0C3.5 6.9 8 1.8 8 1.8z"/></svg>Chemistry</a>
+    <div class="nav-sep"></div>
+    <a href="settings.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.8v2.1M8 12.1v2.1M1.8 8h2.1M12.1 8h2.1M3.6 3.6l1.5 1.5M10.9 10.9l1.5 1.5M12.4 3.6l-1.5 1.5M5.1 10.9l-1.5 1.5"/></svg>Settings</a>
+  </nav>
+  <div class="vault">
+    <small>Vault</small>
+    <span>D:\FilmVault</span>
+  </div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <div>
+      <h1>Chemistry &amp; film stock</h1>
+      <div class="sub">What's in the freezer, the fridge and on the darkroom shelf</div>
+    </div>
+    <div class="actions">
+      <button class="btn">+ Log mix</button>
+      <button class="btn primary">+ Add item</button>
+    </div>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat-card">
+      <div class="label">Film rolls in stock</div>
+      <div class="value">11</div>
+      <div class="note">across 5 stocks</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Chemistry items</div>
+      <div class="value">5</div>
+      <div class="note">3 active · 1 watch · 1 standby</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Expiring / low</div>
+      <div class="value"><em>4</em></div>
+      <div class="note">Portra &amp; Velvia low · Tri-X expiring · Gold out</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Reorder pending</div>
+      <div class="value">10 <em>rolls</em></div>
+      <div class="note">Portra ×5 · Velvia ×2 · Gold ×3</div>
+    </div>
+  </div>
+
+  <section>
+    <div class="section-head"><h2>Film stock</h2><a>+ Add stock</a></div>
+    <div class="table-card">
+      <table>
+        <tr><th>Stock</th><th>Format</th><th>Rolls left</th><th>Expiry</th><th>Storage</th><th>Status</th></tr>
+        <tr>
+          <td><span class="film-chip"><i class="c-portra"></i> <b>Portra 400</b></span></td><td>135</td><td>3</td><td>04 / 2028</td><td>Freezer</td><td><span class="res res-warn">Low · reorder</span></td>
+        </tr>
+        <tr>
+          <td><span class="film-chip"><i class="c-hp5"></i> <b>HP5+</b></span></td><td>135</td><td>4</td><td>01 / 2027</td><td>Fridge</td><td><span class="res res-good">OK</span></td>
+        </tr>
+        <tr>
+          <td><span class="film-chip"><i class="c-trix"></i> <b>Tri-X 400</b></span></td><td>135</td><td>2</td><td>11 / 2026</td><td>Fridge</td><td><span class="res res-warn">Expiring soon</span></td>
+        </tr>
+        <tr>
+          <td><span class="film-chip"><i class="c-velvia"></i> <b>Velvia 50</b></span></td><td>135</td><td>1</td><td>06 / 2027</td><td>Freezer</td><td><span class="res res-warn">Low · reorder</span></td>
+        </tr>
+        <tr>
+          <td><span class="film-chip"><i class="c-delta"></i> <b>Delta 3200</b></span></td><td>135</td><td>1</td><td>12 / 2026</td><td>Fridge</td><td><span class="res res-good">OK</span></td>
+        </tr>
+        <tr>
+          <td><span class="film-chip"><i class="c-gold"></i> <b>Gold 200</b></span></td><td>135</td><td>0</td><td>—</td><td>—</td><td><span class="res res-bad">Out of stock</span></td>
+        </tr>
+      </table>
+    </div>
+  </section>
+
+  <div class="two-col">
+    <section>
+      <div class="section-head"><h2>Chemistry</h2></div>
+      <div class="card-grid" style="grid-template-columns:1fr">
+        <div class="card">
+          <div class="card-top">
+            <div><h3>Kodak D-76 — stock 1 L</h3><div class="meta">B&amp;W developer · mixed 03 Oct from 5 L pack</div></div>
+            <span class="badge b-dev">Active</span>
+          </div>
+          <div class="progress"><i style="width:38%"></i></div>
+          <div class="progress-label"><span>6 of ~16 rolls (working 1+1)</span><span>shelf life ok</span></div>
+        </div>
+        <div class="card">
+          <div class="card-top">
+            <div><h3>HC-110 concentrate — 500 ml</h3><div class="meta">B&amp;W developer · opened Jan 2026</div></div>
+            <span class="badge b-dev">Active</span>
+          </div>
+          <div class="progress"><i style="width:18%"></i></div>
+          <div class="progress-label"><span>12 of ~66 rolls (dil. B)</span><span>practically immortal</span></div>
+        </div>
+        <div class="card">
+          <div class="card-top">
+            <div><h3>Tetenal C-41 kit — 1 L</h3><div class="meta">Color kit · mixed 02 Sep · dev + blix + fix</div></div>
+            <span class="badge b-scan">Watch</span>
+          </div>
+          <div class="progress"><i style="width:81%"></i></div>
+          <div class="progress-label"><span>13 of 16 rolls · extending dev +10%</span><span>plan next color batch</span></div>
+        </div>
+        <div class="card">
+          <div class="card-top">
+            <div><h3>Rapid fixer — working 2 L (1+7)</h3><div class="meta">Fixer · mixed 10 Aug</div></div>
+            <span class="badge b-dev">Active</span>
+          </div>
+          <div class="progress"><i style="width:55%"></i></div>
+          <div class="progress-label"><span>20 rolls · clear test 4:00 ✓</span><span>retest at 25</span></div>
+        </div>
+        <div class="card s-idle">
+          <div class="card-top">
+            <div><h3>Microphen — stock 1 L</h3><div class="meta">B&amp;W developer (push) · mixed 26 Aug</div></div>
+            <span class="badge b-idle">Standby</span>
+          </div>
+          <div class="progress"><i style="width:12%"></i></div>
+          <div class="progress-label"><span>2 of ~14 rolls (1+1)</span><span>for Delta 3200 &amp; pushes</span></div>
+        </div>
+      </div>
+    </section>
+
+    <div>
+      <div class="panel" style="margin-bottom:14px">
+        <h2>Shopping list</h2>
+        <div class="kv">
+          <span class="k">Film</span><span>Portra 400 × 5 · Velvia 50 × 2 · Gold 200 × 3</span>
+          <span class="k">Chemistry</span><span>C-41 kit 1 L (next color batch)</span>
+        </div>
+        <div class="btn-row" style="margin-top:16px">
+          <button class="btn">Copy list</button>
+          <button class="btn primary">Mark ordered</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>How usage is counted</h2>
+        <div class="kv">
+          <span class="k">Sessions</span><span>Every Dev log session counts its rolls against the developer used</span>
+          <span class="k">Capacity</span><span>From manufacturer capacity data — same source as DarkroomPro</span>
+          <span class="k">Alerts</span><span>Dashboard shows a line when anything hits Watch</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+</body>
+</html>

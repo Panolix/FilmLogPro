@@ -1,0 +1,90 @@
+# FilmLogPro
+
+A local-first desktop logbook for film photographers: **Gear → Rolls → Frames**, with a development
+log that learns from your own results (personal calibration), a chemistry & film-stock inventory,
+and stats that close the loop — keeper rate, cost per keeper, rolls by stock.
+
+Fully standalone: your vault, your machine, plain JSON files.
+
+![Platform Support](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
+![License](https://img.shields.io/badge/License-CC_BY--NC_4.0-blue)
+![Built with](https://img.shields.io/badge/Built%20with-Rust%20%7C%20Tauri%202%20%7C%20React-orange)
+
+## Why
+
+You finish a roll, get scans back weeks later, and have no idea what you did. FilmLogPro is the
+**desktop-side** workflow: log the roll when you load it, log the development when the tank is
+agitating, import your scans when they come back, rate and flag keepers, archive the negatives —
+and let the app learn your personal development times from your own verdicts.
+
+Field frame-by-frame logging is deliberately out of scope (that's the mobile apps' game);
+FilmLogPro owns the post-scan archive workflow.
+
+## Features
+
+- **Vault system (local-first)** — choose a folder, everything is stored as plain JSON files
+  (`Rolls\`, `Dev Sessions\`, `gear.json`, `chemistry.json`). No accounts, no cloud, fully
+  portable. Scans are **referenced in place**, never copied.
+- **Gear** — cameras & lenses with condition, serials, and a maintenance log (CLA, light seals,
+  shutter tests, batteries).
+- **Rolls** — one file per roll, lifecycle-driven: `loaded → shot → developed → scanned → archived`.
+  Contact-sheet filmstrip with real scan thumbnails, per-frame ★ ratings, ⚑ keepers, tags, notes.
+  Archive location (binder/page) so you can find the negatives again.
+- **Dev log** — sessions (a tank can hold several rolls), lab drop-offs tracked too, and a
+  **calibration table**: the chart says 16:00, your negatives say otherwise — FilmLogPro shows your
+  adjusted time per film/developer combo, built from your own result verdicts. Suggestions only,
+  never applied automatically.
+- **Chemistry** — film stock in the freezer/fridge with expiry, developers with capacity tracking
+  auto-counted from dev sessions, and a shopping list.
+- **Stats** — rolls by stock, camera usage, keeper rate per camera, monthly activity, and estimated
+  spend with **cost per keeper**.
+- **Global search** — `Ctrl/Cmd+K` across rolls, frames, gear and sessions.
+- **Backups & export** — one-click vault backup, full JSON bundle export, CSV of all rolls.
+
+## Screenshots
+
+See `mockups/` for the approved HTML design mockups; app screenshots will be added with the first release.
+
+## Building from Source
+
+Prerequisites: Node.js 20+, Rust stable, [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```bash
+git clone https://github.com/Panolix/FilmLogPro.git
+cd FilmLogPro
+npm install
+npm run tauri dev    # develop
+npm run tauri build  # build installers for your platform
+```
+
+Releases are built automatically for Windows (MSI), macOS (universal DMG) and Linux
+(deb/rpm/AppImage) by pushing a `v*` tag — versions are synchronized across
+`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`
+via `scripts/sync-version.mjs`.
+
+## Project Structure
+
+```
+FilmLogPro/
+├── src/                  # React + TypeScript frontend
+│   ├── components/       # screens & modals (gear, rolls, devlog, chemistry, stats, settings)
+│   ├── store.ts          # zustand store — all app state & actions
+│   ├── repo.ts           # typed wrappers over Rust vault commands
+│   ├── stocks.ts         # built-in film stock definitions
+│   └── App.css           # design system (black + film-amber, Inter)
+├── src-tauri/            # Rust backend (Tauri 2)
+│   └── src/lib.rs        # vault commands (path-confined JSON IO, trash, backup, export)
+├── mockups/              # approved HTML design mockups
+├── PROJECT_PLAN.md       # the living savelog: planning, phases, status
+└── .github/workflows/    # CI + tag-driven release pipeline (Win/macOS/Linux)
+```
+
+## License
+
+**Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)** — see [LICENSE](LICENSE).
+
+## Author
+
+**Panagiotis Smponias**
+- GitHub: [@Panolix](https://github.com/Panolix)
+- Website: [City Frame Photography](https://cityframe-photography.com)

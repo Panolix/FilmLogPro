@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FilmLogPro — Dev log</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-mark"><span></span></div>
+    <div><strong>FilmLogPro</strong><small>Analog logbook</small></div>
+  </div>
+  <nav>
+    <a href="dashboard.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M1 1.5h6.2v6.2H1zM8.8 1.5H15v6.2H8.8zM1 8.7h6.2v6.2H1zM8.8 8.7H15v6.2H8.8z"/></svg>Dashboard</a>
+    <a href="rolls.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.8" fill="currentColor" stroke="none"/></svg>Rolls<span class="nav-count">47</span></a>
+    <a href="gear.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="4.5" width="13" height="9" rx="2"/><circle cx="8" cy="9" r="2.6"/><path d="M5.5 4.5l1.2-2h2.6l1.2 2"/></svg>Gear<span class="nav-count">9</span></a>
+    <a href="stats.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 14V9M6.5 14V4.5M10.5 14V7M14 14V2.5"/></svg>Stats</a>
+    <div class="nav-sep"></div>
+    <div class="nav-label">Workflow</div>
+    <a href="dev-log.html" class="active"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 1.5h3M7 1.5v4.2L3.2 12a1.8 1.8 0 0 0 1.6 2.7h6.4a1.8 1.8 0 0 0 1.6-2.7L9 5.7V1.5"/><path d="M4.8 10.2h6.4"/></svg>Dev log<span class="nav-count">26</span></a>
+    <a href="chemistry.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 1.8s4.5 5.1 4.5 8.2a4.5 4.5 0 0 1-9 0C3.5 6.9 8 1.8 8 1.8z"/></svg>Chemistry</a>
+    <div class="nav-sep"></div>
+    <a href="settings.html"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.8v2.1M8 12.1v2.1M1.8 8h2.1M12.1 8h2.1M3.6 3.6l1.5 1.5M10.9 10.9l1.5 1.5M12.4 3.6l-1.5 1.5M5.1 10.9l-1.5 1.5"/></svg>Settings</a>
+  </nav>
+  <div class="vault">
+    <small>Vault</small>
+    <span>D:\FilmVault</span>
+  </div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <div>
+      <h1>Dev log</h1>
+      <div class="sub">26 sessions in 2026 · 29 rolls self-developed · 18 at the lab</div>
+    </div>
+    <div class="actions">
+      <div class="search">Search everything…<kbd>Ctrl K</kbd></div>
+      <button class="btn primary" title="Recipe pre-fills from the DarkroomPro database">+ New session</button>
+    </div>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat-card">
+      <div class="label">Sessions</div>
+      <div class="value">26</div>
+      <div class="note">4 were double-reel batches</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Self-developed</div>
+      <div class="value">29 <em>rolls</em></div>
+      <div class="note">62% of the year's rolls</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">At the lab</div>
+      <div class="value">18 <em>rolls</em></div>
+      <div class="note">C-41 + E-6 drop-offs, tracked too</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Times adjusted</div>
+      <div class="value">3</div>
+      <div class="note">from your own result ratings</div>
+    </div>
+  </div>
+
+  <section>
+    <div class="section-head"><h2>Your adjusted times — calibration</h2><a>How this works</a></div>
+    <div class="table-card">
+      <table>
+        <tr><th>Film · Developer</th><th>Stock time</th><th>My time</th><th>Δ</th><th>Sessions</th><th>Latest result</th></tr>
+        <tr>
+          <td><b>HP5+ @ 1600</b> · D-76 1+1</td><td>16:00</td><td><b>15:00</b></td><td>−6%</td><td>2</td><td><span class="res res-warn">▲ slightly dense</span></td>
+        </tr>
+        <tr>
+          <td><b>Tri-X 400</b> · HC-110 dil. B</td><td>7:30</td><td><b>7:30</b></td><td>±0</td><td>6</td><td><span class="res res-good">● spot on</span></td>
+        </tr>
+        <tr>
+          <td><b>Delta 3200</b> · Microphen 1+1</td><td>20:00</td><td><b>21:30</b></td><td>+8%</td><td>2</td><td><span class="res res-bad">▼ thin shadows</span></td>
+        </tr>
+        <tr>
+          <td><b>C-41 stocks</b> · Tetenal kit</td><td>3:15 · 39°C</td><td><b>process</b></td><td>fixed</td><td>5</td><td><span class="res res-good">● consistent</span></td>
+        </tr>
+      </table>
+    </div>
+    <div class="strip-note" style="margin-top:8px">Suggestions come from your own result ratings — stock times from the DarkroomPro database. Adjustments are never applied automatically.</div>
+  </section>
+
+  <div class="two-col">
+    <section>
+      <div class="section-head">
+        <h2>Sessions</h2>
+        <div class="seg"><span class="on">All</span><span>Self-dev</span><span>Lab</span></div>
+      </div>
+      <div class="row-list">
+        <div class="row-item">
+          <div class="grow">
+            <div class="title">21 Sep — HC-110 dil. B · 20°C · 7:30</div>
+            <div class="sub">#044 Tri-X 400 · single reel · 4 inversions/min</div>
+          </div>
+          <span class="res res-good">● spot on</span>
+          <div class="right">1 roll</div>
+        </div>
+        <div class="row-item">
+          <div class="grow">
+            <div class="title">16 Sep — C-41 lab drop-off</div>
+            <div class="sub">#043 Portra 160 · Fotoimpex Berlin</div>
+          </div>
+          <span class="res res-flat">● lab</span>
+          <div class="right">1 roll</div>
+        </div>
+        <div class="row-item">
+          <div class="grow">
+            <div class="title">02 Sep — Tetenal C-41 · 39°C · 3:15</div>
+            <div class="sub">#041 Gold 200 · kit roll 9 · +5% dev time</div>
+          </div>
+          <span class="res res-good">● spot on</span>
+          <div class="right">1 roll</div>
+        </div>
+        <div class="row-item">
+          <div class="grow">
+            <div class="title">26 Aug — Microphen 1+1 · 20°C · 21:30</div>
+            <div class="sub">#040 Delta 3200 · shadows thin, +8% next</div>
+          </div>
+          <span class="res res-bad">▼ thin</span>
+          <div class="right">1 roll</div>
+        </div>
+        <div class="row-item">
+          <div class="grow">
+            <div class="title">19 Aug — Tetenal C-41 · 39°C · 3:15</div>
+            <div class="sub">#039 Ektar 100 · kit roll 6</div>
+          </div>
+          <span class="res res-good">● spot on</span>
+          <div class="right">1 roll</div>
+        </div>
+        <div class="row-item">
+          <div class="grow">
+            <div class="title">12 Aug — HC-110 dil. B · 20°C · 7:30</div>
+            <div class="sub">#038 Tri-X 400 · first roll from new concentrate</div>
+          </div>
+          <span class="res res-good">● spot on</span>
+          <div class="right">1 roll</div>
+        </div>
+      </div>
+    </section>
+
+    <div>
+      <div class="panel" style="margin-bottom:14px">
+        <h2>Tonight's session</h2>
+        <div class="kv">
+          <span class="k">Roll</span><span><b>#046</b> — HP5+ @ 1600 · push +2</span>
+          <span class="k">Recipe</span><span>D-76 1+1 · 20°C · <b>15:00</b> <span style="color:var(--faint)">(your adjusted time)</span></span>
+          <span class="k">Agitation</span><span>30s continuous, then 4 inversions/min</span>
+          <span class="k">Due</span><span>21:30</span>
+        </div>
+        <div class="btn-row" style="margin-top:16px">
+          <button class="btn primary">Start timer in DarkroomPro</button>
+          <button class="btn">Log result</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>How the loop works</h2>
+        <div class="kv">
+          <span class="k">1</span><span>Log the session while the tank agitates</span>
+          <span class="k">2</span><span>Scan, rate and flag keepers on the roll</span>
+          <span class="k">3</span><span>Rate the negatives themselves: dense, thin, spot on</span>
+          <span class="k">4</span><span>Dev log suggests a calibrated time for next session</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+</body>
+</html>

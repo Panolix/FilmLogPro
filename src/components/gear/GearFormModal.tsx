@@ -1,0 +1,133 @@
+import { useState } from "react";
+import Modal from "../Modal";
+import { useStore } from "../../store";
+import type { Camera, Lens } from "../../types";
+
+const CONDITIONS = ["Excellent", "Good", "Fair", "Poor"];
+
+interface GearFormModalProps {
+  mode: "camera-add" | "camera-edit" | "lens-add" | "lens-edit";
+  initial?: Camera | Lens;
+  onClose: () => void;
+}
+
+export default function GearFormModal({ mode, initial, onClose }: GearFormModalProps) {
+  const addCamera = useStore((s) => s.addCamera);
+  const updateCamera = useStore((s) => s.updateCamera);
+  const addLens = useStore((s) => s.addLens);
+  const updateLens = useStore((s) => s.updateLens);
+
+  const isCamera = mode.startsWith("camera");
+  const [name, setName] = useState(
+    initial ? (isCamera ? (initial as Camera).name : (initial as Lens).designation) : ""
+  );
+  const [brand, setBrand] = useState(initial && isCamera ? (initial as Camera).brand : "");
+  const [detailA, setDetailA] = useState(
+    initial ? (isCamera ? (initial as Camera).mount : (initial as Lens).maxAperture) : ""
+  );
+  const [detailB, setDetailB] = useState(initial && !isCamera ? (initial as Lens).mount : "");
+  const [serial, setSerial] = useState(initial?.serial ?? "");
+  const [condition, setCondition] = useState(initial?.condition ?? "Good");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [saving, setSaving] = useState(false);
+
+  const title = mode === "camera-add"
+    ? "Add camera"
+    : mode === "lens-add"
+      ? "Add lens"
+      : mode === "camera-edit"
+        ? "Edit camera"
+        : "Edit lens";
+
+  const submit = async () => {
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      if (isCamera) {
+        const payload = {
+          name: name.trim(),
+          brand: brand.trim(),
+          format: "135",
+          mount: detailA.trim(),
+          serial: serial.trim() || undefined,
+          condition,
+          notes: notes.trim() || undefined,
+        };
+        if (mode === "camera-add") await addCamera(payload);
+        else if (initial) await updateCamera(initial.id, payload);
+      } else {
+        const payload = {
+          designation: name.trim(),
+          mount: detailB.trim(),
+          maxAperture: detailA.trim(),
+          serial: serial.trim() || undefined,
+          condition,
+          notes: notes.trim() || undefined,
+        };
+        if (mode === "lens-add") await addLens(payload);
+        else if (initial) await updateLens(initial.id, payload);
+      }
+      onClose();
+    } catch (error) {
+      window.alert(`Failed to save: ${error}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title={title} onClose={onClose}>
+      <div className="form-grid">
+        <label className="form-field">
+          <span>{isCamera ? "Name (e.g. Nikon FM2)" : "Designation (e.g. Nikkor 50mm f/1.4)"}</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        </label>
+        {isCamera ? (
+          <>
+            <label className="form-field">
+              <span>Brand</span>
+              <input value={brand} onChange={(e) => setBrand(e.target.value)} />
+            </label>
+            <label className="form-field">
+              <span>Mount</span>
+              <input value={detailA} onChange={(e) => setDetailA(e.target.value)} />
+            </label>
+          </>
+        ) : (
+          <>
+            <label className="form-field">
+              <span>Max aperture</span>
+              <input value={detailA} onChange={(e) => setDetailA(e.target.value)} placeholder="f/1.4" />
+            </label>
+            <label className="form-field">
+              <span>Mount</span>
+              <input value={detailB} onChange={(e) => setDetailB(e.target.value)} />
+            </label>
+          </>
+        )}
+        <label className="form-field">
+          <span>Serial (optional)</span>
+          <input value={serial} onChange={(e) => setSerial(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>Condition</span>
+          <select value={condition} onChange={(e) => setCondition(e.target.value)}>
+            {CONDITIONS.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field span-2">
+          <span>Notes (optional)</span>
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </label>
+      </div>
+      <div className="modal-foot">
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={() => void submit()} disabled={saving || !name.trim()}>
+          {saving ? "Saving…" : "Save"}
+        </button>
+      </div>
+    </Modal>
+  );
+}

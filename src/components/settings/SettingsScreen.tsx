@@ -1,0 +1,261 @@
+import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import Modal from "../Modal";
+import TrashModal from "./TrashModal";
+import { ACCENTS, useStore } from "../../store";
+import { repo } from "../../repo";
+import { stockLabel } from "../../stocks";
+
+function ExportJsonModal({ onClose }: { onClose: () => void }) {
+  const vaultInfo = useStore((s) => s.vaultInfo);
+  const [saving, setSaving] = useState(false);
+
+  const run = async () => {
+    const path = await save({
+      defaultPath: `filmlogpro-export-${new Date().toISOString().slice(0, 10)}.json`,
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (!path) return;
+    setSaving(true);
+    try {
+      await repo.exportBundle(path as string);
+      window.alert(`Exported to ${path}`);
+      onClose();
+    } catch (error) {
+      window.alert(`Export failed: ${error}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title="Export everything (JSON)" onClose={onClose}>
+      <p className="import-note">
+        Bundles gear, chemistry, all rolls and all dev sessions into one JSON file.
+        Referenced scans are not included.
+      </p>
+      <div className="kv">
+        <span className="k">Vault</span><span>{vaultInfo?.path}</span>
+      </div>
+      <div className="modal-foot">
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={() => void run()} disabled={saving}>
+          {saving ? "Exporting…" : "Choose location & export"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export default function SettingsScreen() {
+  const vaultInfo = useStore((s) => s.vaultInfo);
+  const gear = useStore((s) => s.gear);
+  const rolls = useStore((s) => s.rolls);
+  const sessions = useStore((s) => s.sessions);
+  const accent = useStore((s) => s.accent);
+  const setAccent = useStore((s) => s.setAccent);
+  const backupVault = useStore((s) => s.backupVault);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [trashOpen, setTrashOpen] = useState(false);
+
+  const frames = (rolls ?? []).flatMap((r) => r.frames).length;
+
+  const backupNow = async () => {
+    setBusy("backup");
+    try {
+      const path = await backupVault();
+      window.alert(`Backup written to:\n${path}`);
+    } catch (error) {
+      window.alert(`Backup failed: ${error}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const revealVault = async () => {
+    try {
+      if (vaultInfo?.path) await revealItemInDir(vaultInfo.path);
+    } catch (error) {
+      window.alert(`Could not reveal folder: ${error}`);
+    }
+  };
+
+  const exportCsv = async () => {
+    const header = "roll,stock,ei,push,camera,status,loaded,finished,dev,frames,keepers,binder,page,location";
+    const lines = (rolls ?? []).map((r) => {
+      const camera = gear?.cameras.find((c) => c.id === r.cameraId)?.name ?? "";
+      const dev = r.dev
+        ? `${r.dev.developer}${r.dev.dilution ? ` ${r.dev.dilution}` : ""}${r.dev.time ? ` ${r.dev.time}` : ""}`
+        : r.lab?.labName ?? "";
+      const cells = [
+        String(r.number).padStart(3, "0"),
+        stockLabel(r.stockRef),
+        String(r.ei),
+        String(r.pushStops),
+        camera,
+        r.status,
+        r.dateLoaded,
+        r.dateFinished ?? "",
+        dev,
+        String(r.frames.length),
+        String(r.frames.filter((f) => f.keeper).length),
+        r.archive?.binder ?? "",
+        r.archive?.page ?? "",
+        r.location ?? "",
+      ];
+      return cells.map((c) => `"${c.replace(/"/g, '""')}"`).join(",");
+    });
+    const csv = [header, ...lines].join("\n");
+    const path = await save({
+      defaultPath: `filmlogpro-rolls-${new Date().toISOString().slice(0, 10)}.csv`,
+      filters: [{ name: "CSV", extensions: ["csv"] }],
+    });
+    if (!path) return;
+    try {
+      await invoke("save_text_file", { path, contents: csv });
+      window.alert(`CSV exported to:\n${path}`);
+    } catch (error) {
+      window.alert(`Export failed: ${error}`);
+    }
+  };
+
+  return (
+    <>
+      <div className="topbar">
+        <div>
+          <h1>Settings</h1>
+          <div className="sub">FilmLogPro 0.1.0 · all data stays in your vault</div>
+        </div>
+      </div>
+
+      <div className="two-col">
+        <div>
+          <div className="panel" style={{ marginBottom: 14 }}>
+            <h2>Vault</h2>
+            <div className="set-row">
+              <div className="info">
+                <h4>Vault location</h4>
+                <div className="desc">{vaultInfo?.path}</div>
+                <div className="desc">
+                  {(rolls ?? []).length} rolls · {frames} frames · {gear?.cameras.length ?? 0} cameras ·{" "}
+                  {sessions?.length ?? 0} dev sessions
+                </div>
+              </div>
+              <div className="control">
+                <button className="btn" onClick={() => void revealVault()}>Reveal in Explorer</button>
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="info">
+                <h4>Backup</h4>
+                <div className="desc">Copies every vault JSON file into .filmlogpro\backups\ — scans are never copied.</div>
+              </div>
+              <div className="control">
+                <button className="btn primary" onClick={() => void backupNow()} disabled={busy === "backup"}>
+                  {busy === "backup" ? "Backing up…" : "Back up now"}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="panel" style={{ marginBottom: 14 }}>
+            <h2>Appearance</h2>
+            <div className="set-row">
+              <div className="info">
+                <h4>Accent color</h4>
+                <div className="desc">Highlights, active states, progress bars.</div>
+              </div>
+              <div className="control">
+                {ACCENTS.map((a) => (
+                  <span
+                    key={a.color}
+                    className={`swatch${accent === a.color ? " on" : ""}`}
+                    style={{ background: a.color }}
+                    title={a.name}
+                    onClick={() => void setAccent(a.color)}
+                    role="button"
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="info">
+                <h4>Theme</h4>
+                <div className="desc">Dark is the native FilmLogPro look.</div>
+              </div>
+              <div className="control"><div className="seg"><span className="on">Dark</span><span title="Planned">Light</span></div></div>
+            </div>
+          </div>
+
+          <div className="panel">
+            <h2>Scan import</h2>
+            <div className="set-row">
+              <div className="info">
+                <h4>Import mode</h4>
+                <div className="desc">How scans on disk relate to your vault.</div>
+              </div>
+              <div className="control radio-col" style={{ minWidth: 260 }}>
+                <div className="radio on"><i /><div><div className="t">Reference in place</div><div className="d">Link to your existing scan folders — nothing is copied or moved</div></div></div>
+                <div className="radio" title="Planned"><i /><div><div className="t">Copy into vault</div><div className="d">Planned — duplicates scans into Vault\Scans on import</div></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div className="panel" style={{ marginBottom: 14 }}>
+            <h2>Data</h2>
+            <div className="set-row">
+              <div className="info">
+                <h4>Export</h4>
+                <div className="desc">Full JSON bundle or flat CSV of all rolls.</div>
+              </div>
+              <div className="control">
+                <ExportJsonModalButton />
+                <button className="btn" onClick={() => void exportCsv()}>Export CSV</button>
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="info">
+                <h4>Trash</h4>
+                <div className="desc">Deleted rolls and sessions are kept here until you restore or purge them.</div>
+              </div>
+              <div className="control">
+                <button className="btn" onClick={() => setTrashOpen(true)}>Browse Trash…</button>
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="info">
+                <h4>Danger zone</h4>
+                <div className="desc">Rebuilding the vault index lands in a later phase. Vault files are never touched automatically.</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="panel">
+            <h2>About</h2>
+            <div className="kv">
+              <span className="k">Version</span><span>0.1.0</span>
+              <span className="k">License</span><span>CC BY-NC 4.0 · © 2026 Panagiotis Smponias</span>
+              <span className="k">Data</span><span>Local-first JSON vault — no accounts, no cloud</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {trashOpen && <TrashModal onClose={() => setTrashOpen(false)} />}
+    </>
+  );
+}
+
+function ExportJsonModalButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="btn" onClick={() => setOpen(true)}>Export JSON</button>
+      {open && <ExportJsonModal onClose={() => setOpen(false)} />}
+    </>
+  );
+}
