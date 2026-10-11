@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { STOCKS, stockById, stockLabel } from "../../stocks";
@@ -11,6 +11,7 @@ interface RollFormModalProps {
 
 export default function RollFormModal({ initial, onClose }: RollFormModalProps) {
   const gear = useStore((s) => s.gear);
+  const rolls = useStore((s) => s.rolls);
   const createRoll = useStore((s) => s.createRoll);
   const updateRoll = useStore((s) => s.updateRoll);
 
@@ -18,11 +19,18 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
   const [ei, setEi] = useState(String(initial?.ei ?? STOCKS[0].boxIso));
   const [cameraId, setCameraId] = useState(initial?.cameraId ?? "");
   const [lensId, setLensId] = useState(initial?.lensId ?? "");
+  const [format, setFormat] = useState(initial?.format ?? "135");
   const [pushStops, setPushStops] = useState(String(initial?.pushStops ?? 0));
   const [dateLoaded, setDateLoaded] = useState(initial?.dateLoaded ?? new Date().toISOString().slice(0, 10));
   const [dateFinished, setDateFinished] = useState(initial?.dateFinished ?? "");
   const [location, setLocation] = useState(initial?.location ?? "");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (initial) return;
+    const camera = (gear?.cameras ?? []).find((c) => c.id === cameraId);
+    if (camera?.format) setFormat(camera.format);
+  }, [cameraId, gear, initial]);
 
   const pickStock = (id: string) => {
     setStockRef(id);
@@ -30,12 +38,25 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
   };
 
   const submit = async () => {
+    const camera = (gear?.cameras ?? []).find((c) => c.id === cameraId);
+    if (camera) {
+      const loadedElsewhere = (rolls ?? []).find(
+        (r) => r.cameraId === camera.id && r.status === "loaded" && r.id !== initial?.id
+      );
+      if (loadedElsewhere) {
+        window.alert(
+          `${camera.name} already has roll #${String(loadedElsewhere.number).padStart(3, "0")} loaded.\nMark that roll as fully shot first, or pick another body — a camera can only hold one roll at a time.`
+        );
+        return;
+      }
+    }
     setSaving(true);
     try {
       const patch = {
         stockRef,
         stockName: stockLabel(stockRef),
         ei: Number(ei) || stockById(stockRef).boxIso,
+        format: format.trim() || "135",
         cameraId: cameraId || undefined,
         lensId: lensId || undefined,
         pushStops: Number(pushStops) || 0,
@@ -80,6 +101,13 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
             {(gear?.cameras ?? []).map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Format</span>
+          <select value={format} onChange={(e) => setFormat(e.target.value)}>
+            <option value="135">135 (35mm)</option>
+            <option value="120">120 (medium format)</option>
           </select>
         </label>
         <label className="form-field">

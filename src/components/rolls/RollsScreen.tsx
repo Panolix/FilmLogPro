@@ -62,7 +62,7 @@ function RollCard({ roll }: { roll: Roll }) {
         </div>
         <span className={`badge ${statusBadgeClass(roll.status)}`}>{STATUS_LABEL[roll.status]}</span>
       </div>
-      <div className="meta">{gearName(roll.cameraId)}{roll.location ? ` · ${roll.location}` : ""}</div>
+      <div className="meta">{gearName(roll.cameraId)} · {roll.format}{roll.location ? ` · ${roll.location}` : ""}</div>
       <div className="meta">
         {devLine ?? `Loaded ${roll.dateLoaded}`}
       </div>

@@ -524,8 +524,9 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         </h1>
         <div className="chips">
           <span className={`badge ${statusBadgeClass(roll.status)}`}>{STATUS_LABEL[roll.status]}</span>
-          <span className="mchip">Camera <b>{camera?.name ?? "—"}</b></span>
-          <span className="mchip">Lens <b>{lens?.designation ?? "—"}</b></span>
+      <span className="mchip">Camera <b>{camera?.name ?? "—"}</b></span>
+      <span className="mchip">Lens <b>{lens?.designation ?? "—"}</b></span>
+      <span className="mchip">Format <b>{roll.format}</b></span>
           <span className="mchip">Loaded <b>{roll.dateLoaded}</b></span>
           {roll.dateFinished && <span className="mchip">Finished <b>{roll.dateFinished}</b></span>}
           {roll.location && <span className="mchip">Location <b>{roll.location}</b></span>}

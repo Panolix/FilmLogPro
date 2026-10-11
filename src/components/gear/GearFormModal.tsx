@@ -23,6 +23,7 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
     initial ? (isCamera ? (initial as Camera).name : (initial as Lens).designation) : ""
   );
   const [brand, setBrand] = useState(initial && isCamera ? (initial as Camera).brand : "");
+  const [format, setFormat] = useState(initial && isCamera ? (initial as Camera).format : "135");
   const [detailA, setDetailA] = useState(
     initial ? (isCamera ? (initial as Camera).mount : (initial as Lens).maxAperture) : ""
   );
@@ -47,16 +48,16 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
     if (!name.trim()) return;
     setSaving(true);
     try {
-      if (isCamera) {
-        const payload = {
-          name: name.trim(),
-          brand: brand.trim(),
-          format: "135",
-          mount: detailA.trim(),
-          serial: serial.trim() || undefined,
-          condition,
-          notes: notes.trim() || undefined,
-        };
+        if (isCamera) {
+          const payload = {
+            name: name.trim(),
+            brand: brand.trim(),
+            format: format.trim() || "135",
+            mount: detailA.trim(),
+            serial: serial.trim() || undefined,
+            condition,
+            notes: notes.trim() || undefined,
+          };
         if (mode === "camera-add") await addCamera(payload);
         else if (initial) await updateCamera(initial.id, payload);
       } else {
@@ -92,6 +93,21 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
             <label className="form-field">
               <span>Brand</span>
               <input value={brand} onChange={(e) => setBrand(e.target.value)} />
+            </label>
+            <label className="form-field">
+              <span>Film format</span>
+              <input
+                list="format-list"
+                value={format}
+                onChange={(e) => setFormat(e.target.value)}
+                placeholder="135"
+              />
+              <datalist id="format-list">
+                <option value="135" />
+                <option value="120" />
+                <option value="110" />
+                <option value="Sheet" />
+              </datalist>
             </label>
             <label className="form-field">
               <span>Mount</span>

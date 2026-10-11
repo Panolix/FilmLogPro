@@ -89,6 +89,7 @@ interface AppState {
   createRoll: (data: {
     stockRef: string;
     ei: number;
+    format: string;
     cameraId?: string;
     lensId?: string;
     pushStops: number;
@@ -478,7 +479,7 @@ export const useStore = create<AppState>((set, get) => ({
       stockRef: data.stockRef,
       stockName: stockLabel(data.stockRef),
       ei: data.ei,
-      format: "135",
+      format: data.format || "135",
       cameraId: data.cameraId,
       lensId: data.lensId,
       dateLoaded: data.dateLoaded,
