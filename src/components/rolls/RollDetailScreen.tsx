@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import Modal from "../Modal";
 import RollFormModal from "./RollFormModal";
@@ -47,6 +47,55 @@ function FrameStars({
   );
 }
 
+function FrameImage({
+  roll,
+  frame,
+  maxSide,
+  variant,
+}: {
+  roll: Roll;
+  frame: Frame;
+  maxSide: number;
+  variant: "cell" | "fit" | "lightbox";
+}) {
+  const [thumb, setThumb] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setThumb(null);
+    setFailed(false);
+    if (!roll.scanFolder || !frame.fileName) return;
+    const abs = `${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`;
+    repo
+      .frameThumbnail(abs, maxSide)
+      .then((data) => {
+        if (alive) setThumb(data);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [roll.scanFolder, roll.id, frame.fileName, maxSide]);
+
+  if (thumb) {
+    if (variant === "cell") {
+      return <img className="frame-img" src={thumb} alt={`Frame ${frame.index}`} />;
+    }
+    if (variant === "fit") {
+      return <img className="frame-img fit" src={thumb} alt={`Frame ${frame.index}`} />;
+    }
+    return <img src={thumb} alt={`Frame ${frame.index}`} />;
+  }
+  return (
+    <div className={variant === "fit" ? "frame-placeholder tall" : "frame-placeholder"}>
+      {failed ? "no preview" : "…"}
+    </div>
+  );
+}
+
 function FrameCell({
   roll,
   frame,
@@ -58,27 +107,13 @@ function FrameCell({
   selected: boolean;
   onSelect: () => void;
 }) {
-  const [broken, setBroken] = useState(false);
-  const src = roll.scanFolder && frame.fileName
-    ? convertFileSrc(`${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`)
-    : null;
-
   return (
     <div
       className={`frame g2${selected ? " sel" : ""}`}
       onClick={onSelect}
       role="button"
     >
-      {src && !broken ? (
-        <img
-          className="frame-img"
-          src={src}
-          alt={`Frame ${frame.index}`}
-          onError={() => setBroken(true)}
-        />
-      ) : (
-        <span className="frame-placeholder">{src ? "no preview" : ""}</span>
-      )}
+      <FrameImage roll={roll} frame={frame} maxSide={640} variant="cell" />
       <span className="num">{frame.index}</span>
       {frame.keeper && <span className="keep">⚑</span>}
       {frame.rating > 0 && <span className="stars frame-stars">{FrameStarsText(frame.rating)}</span>}
@@ -430,7 +465,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
       await invoke("save_base64_file", { path, data: base64 });
       window.alert(
         skipped > 0
-          ? `Contact sheet saved.${skipped} frame${skipped === 1 ? "" : "s"} had no renderable image (TIFF scans cannot be embedded — convert to JPEG for full sheets).`
+          ? `Contact sheet saved. ${skipped} frame${skipped === 1 ? "" : "s"} had no preview (DNG/RAW or missing scans render as placeholders).`
           : "Contact sheet saved."
       );
     } catch (error) {
@@ -597,15 +632,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
       {frame && (
         <div className="frame-panel">
           <div className="frame-preview" style={{ cursor: "zoom-in" }} onClick={() => setLightbox(true)}>
-            {roll.scanFolder && frame.fileName ? (
-              <img
-                className="frame-img fit"
-                src={convertFileSrc(`${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`)}
-                alt={`Frame ${frame.index}`}
-              />
-            ) : (
-              <div className="frame-placeholder tall">no preview</div>
-            )}
+            <FrameImage roll={roll} frame={frame} maxSide={1600} variant="fit" />
           </div>
           <div className="frame-info">
             <h3>Frame {frame.index}</h3>
@@ -666,14 +693,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
       {lightbox && frame && (
         <div className="lightbox" onClick={() => setLightbox(false)}>
           <div className="lightbox-inner" onClick={(e) => e.stopPropagation()}>
-            {roll.scanFolder && frame.fileName ? (
-              <img
-                src={convertFileSrc(`${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`)}
-                alt={`Frame ${frame.index}`}
-              />
-            ) : (
-              <div className="frame-placeholder tall">no preview</div>
-            )}
+            <FrameImage roll={roll} frame={frame} maxSide={2048} variant="lightbox" />
             <div className="lightbox-bar">
               <button
                 className="btn"

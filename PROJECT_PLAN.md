@@ -183,6 +183,16 @@ Rules (carried over from TeacherPro experience):
   - [x] Settings layout: import-mode radio row restructured (full-width cards, no crushed labels)
   - Verified: `npm run build` green · `cargo test` 8/8 green
 
+- [x] **Phase 15 — medium format + camera guard** ← *done*
+  - [x] Cameras carry their film format (135/120/… via datalist input, was hardcoded 135)
+  - [x] Roll form: Format select (135/120) that auto-follows the chosen camera's format
+    (manual override allowed); createRoll stores it; shown on roll cards + roll detail
+  - [x] One-roll-per-camera guard: a camera with a roll in status "loaded" cannot take another
+    (create and edit paths; clear message telling which roll blocks)
+  - [x] "Continue where you left off" dashboard card — dropped at user decision
+  - [x] v0.3.0 tagged → installers building (medium format + camera guard included)
+  - Verified: `npm run build` green · `cargo test` 8/8 green
+
 - [x] **Phase 12 — user-reported round 1** ← *done*
   - [x] Working light mode: token override block + filmstrip stays dark in light mode
     (contact-sheet-on-paper look); accent contrast handled (default amber swaps to a darker
@@ -267,6 +277,17 @@ Rules (carried over from TeacherPro experience):
 - Build status: `npm run build` green, `cargo check` green.
 - Remaining before release: user commits + pushes `v0.1.0` tag (pipeline builds Win/macOS/Linux
   installers); screenshots for README; scheduled auto-backup (optional).
+
+### 2026-10-10 — Phase 15 — medium format + camera guard, v0.3.0 tagged
+- Camera format now a real field (datalist 135/120/110/Sheet); was hardcoded "135".
+- Roll form: format select auto-follows the camera's format; override possible; stored per roll
+  and displayed on cards + roll detail.
+- Guard: one loaded roll per camera (create + edit), with a message naming the blocking roll.
+- v0.3.0 committed (6618488), pushed, tagged — Release workflow queued.
+- EXIF vs sidecars decision reaffirmed: XMP sidecars shipped in Phase 14; in-file EXIF embedding
+  deliberately not implemented (mutates irreplaceable scans; JPEG-only via exif crates; sidecars
+  are the lossless, tool-compatible standard). Revisit only on explicit user request.
+- Build status: `npm run build` green, `cargo test` 8/8 green.
 
 ### 2026-10-10 — Phase 14 (v0.3) complete
 - GitHub: v0.2.0 published live, v0.1.0 draft deleted, v0.2.0 MSI delivered to Downloads.

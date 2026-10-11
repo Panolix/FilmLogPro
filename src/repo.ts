@@ -1,5 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 
+const thumbCache = new Map<string, string>();
+
+async function loadThumbnail(path: string, maxSide: number): Promise<string> {
+  const key = `${path}|${maxSide}`;
+  const hit = thumbCache.get(key);
+  if (hit) return hit;
+  const data = await invoke<string>("frame_thumbnail", { path, maxSide });
+  thumbCache.set(key, data);
+  return data;
+}
+
 export const repo = {
   readJson: <T>(relPath: string) => invoke<T>("read_json", { relPath }),
   writeJson: (relPath: string, value: unknown) =>
@@ -20,11 +31,11 @@ export const repo = {
   restoreBackup: (name: string) => invoke<number>("restore_backup", { name }),
   saveBase64File: (path: string, data: string) =>
     invoke<void>("save_base64_file", { path, data }),
-  readFileBase64: (path: string) => invoke<string>("read_file_base64", { path }),
   copyScansToVault: (sourceDir: string, fileNames: string[], subFolder: string) =>
     invoke<string>("copy_scans_to_vault", { sourceDir, fileNames, subFolder }),
   writeXmpSidecars: (files: { path: string; contents: string }[]) =>
     invoke<number>("write_xmp_sidecars", { files }),
+  frameThumbnail: loadThumbnail,
 };
 
 export function newId(): string {

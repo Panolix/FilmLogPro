@@ -1,4 +1,3 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { repo } from "../repo";
 import { stockLabel } from "../stocks";
 import type { Frame, GearData, Roll } from "../types";
@@ -6,54 +5,17 @@ import type { Frame, GearData, Roll } from "../types";
 const CELL_COLS = 4;
 const CELL_ROWS = 3;
 
-function extOf(fileName: string): string {
-  return fileName.split(".").pop()?.toLowerCase() ?? "";
-}
-
-function viaImageElement(url: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const scale = Math.min(1, 1200 / img.naturalWidth);
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return resolve(null);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
-      } catch {
-        resolve(null);
-      }
-    };
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
-}
-
 async function getFrameImage(
   scanFolder: string,
   frame: Frame
-): Promise<{ data: string; format: "JPEG" | "PNG" } | null> {
+): Promise<{ data: string; format: "JPEG" } | null> {
   if (!frame.fileName) return null;
   const abs = `${scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`;
-  const ext = extOf(frame.fileName);
   try {
-    if (ext === "jpg" || ext === "jpeg") {
-      return { data: await repo.readFileBase64(abs), format: "JPEG" };
-    }
-    if (ext === "png") {
-      return { data: await repo.readFileBase64(abs), format: "PNG" };
-    }
-    if (ext === "webp" || ext === "avif") {
-      const jpeg = await viaImageElement(convertFileSrc(abs));
-      return jpeg ? { data: jpeg, format: "JPEG" } : null;
-    }
+    return { data: await repo.frameThumbnail(abs, 1400), format: "JPEG" };
   } catch {
     return null;
   }
-  return null;
 }
 
 export async function buildContactSheetBase64(

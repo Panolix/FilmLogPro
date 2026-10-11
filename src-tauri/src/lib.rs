@@ -329,7 +329,22 @@ fn list_scan_files_at(dir: &Path) -> Result<Vec<String>, String> {
             .unwrap_or_default();
         if matches!(
             ext.as_str(),
-            "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp" | "avif"
+            "jpg"
+                | "jpeg"
+                | "jpe"
+                | "png"
+                | "tif"
+                | "tiff"
+                | "dng"
+                | "cr2"
+                | "cr3"
+                | "nef"
+                | "arw"
+                | "raf"
+                | "orf"
+                | "rw2"
+                | "heic"
+                | "heif"
         ) {
             if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
                 files.push(name.to_string());
@@ -405,6 +420,80 @@ fn copy_scans_to_vault(
     })
 }
 
+fn fnv1a_hex(input: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in input.as_bytes() {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{:016x}", hash)
+}
+
+fn frame_thumb_at(root: &Path, path: &str, max_side: u32) -> Result<String, String> {
+    let file = PathBuf::from(path);
+    if !file.is_file() {
+        return Err(format!("Not a file: {}", path));
+    }
+    let meta = fs::metadata(&file).map_err(|e| format!("Failed to stat file: {}", e))?;
+    let key = format!("{}|{}|{}", path, meta.len(), max_side);
+    let cache_dir = root.join(".filmlogpro").join("thumbs");
+    let cache_file = cache_dir.join(format!("{}.jpg", fnv1a_hex(&key)));
+    if cache_file.is_file() {
+        let bytes = fs::read(&cache_file).map_err(|e| format!("Failed to read cache: {}", e))?;
+        use base64::Engine as _;
+        return Ok(format!(
+            "data:image/jpeg;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        ));
+    }
+    let img = image::open(&file).map_err(|e| {
+        format!(
+            "Cannot decode {} (DNG/RAW files have no built-in preview yet): {}",
+            file.file_name()
+                .map(|n| n.to_string_lossy())
+                .unwrap_or_default(),
+            e
+        )
+    })?;
+    let (w, h) = (img.width(), img.height());
+    let scale = if w > h {
+        max_side as f32 / w as f32
+    } else {
+        max_side as f32 / h as f32
+    };
+    let thumb = if scale < 1.0 {
+        img.resize(
+            ((w as f32 * scale).max(1.0)) as u32,
+            ((h as f32 * scale).max(1.0)) as u32,
+            image::imageops::FilterType::Triangle,
+        )
+    } else {
+        img
+    };
+    let mut jpeg = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85);
+    thumb
+        .to_rgb8()
+        .write_with_encoder(encoder)
+        .map_err(|e| format!("Failed to encode thumbnail: {}", e))?;
+    fs::create_dir_all(&cache_dir).ok();
+    fs::write(&cache_file, &jpeg).ok();
+    use base64::Engine as _;
+    Ok(format!(
+        "data:image/jpeg;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(jpeg)
+    ))
+}
+
+#[tauri::command]
+fn frame_thumbnail(
+    path: String,
+    max_side: u32,
+    state: State<'_, VaultState>,
+) -> Result<String, String> {
+    with_vault(&state, |root| frame_thumb_at(root, &path, max_side))
+}
+
 #[tauri::command]
 fn save_text_file(path: String, contents: String) -> Result<(), String> {
     let target = PathBuf::from(&path);
@@ -425,17 +514,6 @@ fn save_base64_file(path: String, data: String) -> Result<(), String> {
         .decode(&data)
         .map_err(|e| format!("Invalid base64 data: {}", e))?;
     fs::write(&target, bytes).map_err(|e| format!("Failed to write file: {}", e))
-}
-
-#[tauri::command]
-fn read_file_base64(path: String) -> Result<String, String> {
-    let target = PathBuf::from(&path);
-    if !target.is_file() {
-        return Err(format!("Not a file: {}", path));
-    }
-    let bytes = fs::read(&target).map_err(|e| format!("Failed to read file: {}", e))?;
-    use base64::Engine as _;
-    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
 #[tauri::command]
@@ -618,7 +696,7 @@ pub fn run() {
             list_scan_files,
             save_text_file,
             save_base64_file,
-            read_file_base64,
+            frame_thumbnail,
             export_bundle,
             list_trash,
             restore_from_trash,
@@ -756,11 +834,36 @@ mod tests {
         let root = temp_root("scan");
         let dir = root.join("scans");
         fs::create_dir_all(&dir).unwrap();
-        for name in ["a.tif", "b.JPG", "c.png", "d.txt", "e.xmp"] {
+        for name in [
+            "a.tif", "b.JPG", "c.png", "d.txt", "e.xmp", "f.dng", "g.webp",
+        ] {
             fs::write(dir.join(name), "x").unwrap();
         }
         let files = list_scan_files_at(&dir).unwrap();
-        assert_eq!(files, vec!["a.tif", "b.JPG", "c.png"]);
+        assert_eq!(files, vec!["a.tif", "b.JPG", "c.png", "f.dng"]);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn frame_thumb_generates_caches_and_rejects_garbage() {
+        let root = temp_root("thumb");
+        init_vault_at(&root).unwrap();
+        let dir = root.join("scans");
+        fs::create_dir_all(&dir).unwrap();
+        let img = image::DynamicImage::new_rgb8(32, 20);
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        fs::write(dir.join("f.png"), png).unwrap();
+        let abs = dir.join("f.png").to_string_lossy().to_string();
+        let first = frame_thumb_at(&root, &abs, 64).unwrap();
+        assert!(first.starts_with("data:image/jpeg;base64,"));
+        let cache = root.join(".filmlogpro").join("thumbs");
+        assert_eq!(fs::read_dir(&cache).unwrap().count(), 1);
+        let second = frame_thumb_at(&root, &abs, 64).unwrap();
+        assert_eq!(first, second);
+        fs::write(dir.join("broken.tif"), b"not a real tiff").unwrap();
+        assert!(frame_thumb_at(&root, &dir.join("broken.tif").to_string_lossy(), 64).is_err());
         fs::remove_dir_all(&root).unwrap();
     }
 }

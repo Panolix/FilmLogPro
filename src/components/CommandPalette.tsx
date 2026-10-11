@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { useStore } from "../store";
+import { repo } from "../repo";
 import { stockLabel } from "../stocks";
 
 interface Result {
@@ -8,12 +8,55 @@ interface Result {
   id: string;
   title: string;
   sub: string;
-  thumb?: string;
+  thumbPath?: string;
 }
 
-function frameThumb(scanFolder: string | undefined, fileName: string | undefined): string | undefined {
+function frameAbsPath(scanFolder: string | undefined, fileName: string | undefined): string | undefined {
   if (!scanFolder || !fileName) return undefined;
-  return convertFileSrc(`${scanFolder.replace(/[\\/]+$/, "")}/${fileName}`);
+  return `${scanFolder.replace(/[\\/]+$/, "")}/${fileName}`;
+}
+
+function PaletteItem({
+  result,
+  selected,
+  onHover,
+  onActivate,
+}: {
+  result: Result;
+  selected: boolean;
+  onHover: () => void;
+  onActivate: () => void;
+}) {
+  const [thumb, setThumb] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!result.thumbPath) return;
+    let alive = true;
+    repo
+      .frameThumbnail(result.thumbPath, 96)
+      .then((data) => {
+        if (alive) setThumb(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [result.thumbPath]);
+
+  return (
+    <div
+      className={`palette-item${selected ? " sel" : ""}`}
+      onMouseEnter={onHover}
+      onClick={onActivate}
+    >
+      {thumb && <img className="palette-thumb" src={thumb} alt="" />}
+      <span className={`res res-flat palette-kind`}>{result.kind}</span>
+      <div className="grow">
+        <div className="title">{result.title}</div>
+        <div className="sub">{result.sub}</div>
+      </div>
+    </div>
+  );
 }
 
 export default function CommandPalette() {
@@ -36,7 +79,7 @@ export default function CommandPalette() {
         id: roll.id,
         title: `#${String(roll.number).padStart(3, "0")} — ${stockLabel(roll.stockRef)} @ ${roll.ei}`,
         sub: `${roll.status} · ${roll.dateLoaded}${roll.location ? ` · ${roll.location}` : ""}`,
-        thumb: frameThumb(roll.scanFolder, roll.frames.find((f) => f.fileName)?.fileName),
+        thumbPath: frameAbsPath(roll.scanFolder, roll.frames.find((f) => f.fileName)?.fileName),
       });
       for (const frame of roll.frames) {
         if (frame.tags.length || frame.note) {
@@ -45,7 +88,7 @@ export default function CommandPalette() {
             id: `${roll.id}:${frame.index}`,
             title: `#${String(roll.number).padStart(3, "0")} · Frame ${frame.index}`,
             sub: [...frame.tags, frame.note].filter(Boolean).join(" · "),
-            thumb: frameThumb(roll.scanFolder, frame.fileName),
+            thumbPath: frameAbsPath(roll.scanFolder, frame.fileName),
           });
         }
       }
@@ -116,28 +159,13 @@ export default function CommandPalette() {
         <div className="palette-results">
           {results.length === 0 && <div className="palette-empty">No matches</div>}
           {results.map((result, index) => (
-            <div
+            <PaletteItem
               key={`${result.kind}-${result.id}`}
-              className={`palette-item${index === cursor ? " sel" : ""}`}
-              onMouseEnter={() => setCursor(index)}
-              onClick={() => activate(result)}
-            >
-              {result.thumb && (
-                <img
-                  className="palette-thumb"
-                  src={result.thumb}
-                  alt=""
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
-                />
-              )}
-              <span className={`res res-flat palette-kind`}>{result.kind}</span>
-              <div className="grow">
-                <div className="title">{result.title}</div>
-                <div className="sub">{result.sub}</div>
-              </div>
-            </div>
+              result={result}
+              selected={index === cursor}
+              onHover={() => setCursor(index)}
+              onActivate={() => activate(result)}
+            />
           ))}
         </div>
         <div className="palette-foot">↑↓ navigate · ↵ open · esc close</div>
