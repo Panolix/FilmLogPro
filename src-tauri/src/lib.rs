@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
@@ -569,6 +569,36 @@ fn restore_backup(name: String, state: State<'_, VaultState>) -> Result<u32, Str
     with_vault(&state, |root| restore_backup_at(root, &name))
 }
 
+#[derive(Deserialize)]
+struct SidecarFile {
+    path: String,
+    contents: String,
+}
+
+#[tauri::command]
+fn write_xmp_sidecars(files: Vec<SidecarFile>) -> Result<usize, String> {
+    let mut count = 0;
+    for file in files {
+        let path = PathBuf::from(&file.path);
+        let is_xmp = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase() == "xmp")
+            .unwrap_or(false);
+        if !is_xmp {
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            if !parent.is_dir() {
+                continue;
+            }
+        }
+        fs::write(&path, &file.contents)
+            .map_err(|e| format!("Failed to write sidecar {}: {}", file.path, e))?;
+        count += 1;
+    }
+    Ok(count)
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -596,7 +626,8 @@ pub fn run() {
             empty_trash,
             list_backups,
             restore_backup,
-            copy_scans_to_vault
+            copy_scans_to_vault,
+            write_xmp_sidecars
         ])
         .run(tauri::generate_context!())
         .expect("error while running FilmLogPro");

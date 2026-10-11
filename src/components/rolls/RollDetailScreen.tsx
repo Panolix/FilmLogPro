@@ -4,6 +4,7 @@ import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialo
 import Modal from "../Modal";
 import RollFormModal from "./RollFormModal";
 import { useStore } from "../../store";
+import { repo } from "../../repo";
 import { stockLabel, BW_DEVELOPERS } from "../../stocks";
 import { buildContactSheetBase64 } from "../../utils/contactSheet";
 import { statusBadgeClass } from "./RollsScreen";
@@ -350,6 +351,14 @@ function DefaultsModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   );
 }
 
+function escXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 export default function RollDetailScreen({ roll }: { roll: Roll }) {
   const closeRoll = useStore((s) => s.closeRoll);
   const gear = useStore((s) => s.gear);
@@ -377,6 +386,36 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           : roll.status === "scanned"
             ? { label: "Archive…", run: () => setModal("archive") }
             : null;
+
+  const writeSidecars = async () => {
+    if (!roll.scanFolder) return;
+    const targets = roll.frames.filter((f) => f.fileName);
+    if (targets.length === 0) return;
+    if (
+      !window.confirm(
+        `Write XMP sidecar files for ${targets.length} frame${targets.length === 1 ? "" : "s"} next to the scans?\n\nExisting sidecars with the same name are overwritten. Lightroom and other tools read these automatically.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const files = targets.map((f) => {
+        const base = (f.fileName as string).replace(/\.[^.]+$/, "");
+        const context = `Roll #${String(roll.number).padStart(3, "0")}, ${stockLabel(roll.stockRef)} @ EI ${roll.ei}${camera ? `, ${camera.name}` : ""}`;
+        const description = [f.note, context].filter(Boolean).join(" — ");
+        const subjects = f.tags.map((t) => `<rdf:li>${escXml(t)}</rdf:li>`).join("");
+        const xmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="${f.rating}" xmp:Label="${f.keeper ? "Keeper" : ""}" dc:description="${escXml(description)}">${f.tags.length ? `<dc:subject><rdf:Bag>${subjects}</rdf:Bag></dc:subject>` : ""}</rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>`;
+        return {
+          path: `${roll.scanFolder!.replace(/[\\/]+$/, "")}/${base}.xmp`,
+          contents: xmp,
+        };
+      });
+      const count = await repo.writeXmpSidecars(files);
+      window.alert(`Wrote ${count} XMP sidecar file${count === 1 ? "" : "s"} next to the scans.`);
+    } catch (error) {
+      window.alert(`XMP export failed: ${error}`);
+    }
+  };
 
   const exportPdf = async () => {
     if (roll.frames.length === 0) return;
@@ -506,6 +545,9 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           <button className="btn primary" onClick={action.run}>{action.label}</button>
         )}
         <button className="btn" onClick={() => setModal("edit")}>Edit roll…</button>
+        {roll.frames.length > 0 && roll.scanFolder && (
+          <button className="btn" onClick={() => void writeSidecars()}>Write XMP sidecars</button>
+        )}
         {roll.frames.length > 0 && (
           <button className="btn" onClick={() => void exportPdf()} disabled={busyPdf}>
             {busyPdf ? "Building PDF…" : "Contact sheet PDF"}

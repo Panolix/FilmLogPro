@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
+import { getVersion } from "@tauri-apps/api/app";
+import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Modal from "../Modal";
 import TrashModal from "./TrashModal";
@@ -8,6 +9,68 @@ import BackupsModal from "./BackupsModal";
 import { ACCENTS, useStore } from "../../store";
 import { repo } from "../../repo";
 import { stockLabel } from "../../stocks";
+
+function VaultSwitchModal({ onClose }: { onClose: () => void }) {
+  const vaultRecents = useStore((s) => s.vaultRecents);
+  const vaultPath = useStore((s) => s.vaultPath);
+  const switchVault = useStore((s) => s.switchVault);
+  const [busy, setBusy] = useState(false);
+
+  const openVault = async (path: string) => {
+    setBusy(true);
+    try {
+      await switchVault(path);
+      onClose();
+    } catch (error) {
+      window.alert(`Switching vault failed: ${error}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const chooseOther = async () => {
+    const selection = await openDialog({ directory: true, multiple: false });
+    if (!selection) return;
+    await openVault(selection as string);
+  };
+
+  const others = vaultRecents.filter((p) => p !== vaultPath);
+
+  return (
+    <Modal title="Switch vault" onClose={onClose}>
+      <p className="import-note">
+        Each vault is an independent logbook. The current vault stays untouched.
+      </p>
+      <div className="kv">
+        <span className="k">Current</span><span>{vaultPath}</span>
+      </div>
+      <div className="section-head" style={{ marginTop: 16 }}>
+        <h2>Recent vaults</h2>
+      </div>
+      {others.length === 0 ? (
+        <div className="empty-state panel">No other vaults opened yet.</div>
+      ) : (
+        <div className="row-list">
+          {others.map((path) => (
+            <div className="row-item" key={path}>
+              <div className="grow">
+                <div className="title">{path.split(/[\\/]/).filter(Boolean).pop()}</div>
+                <div className="sub">{path}</div>
+              </div>
+              <button className="btn" onClick={() => void openVault(path)} disabled={busy}>Open</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="modal-foot">
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={() => void chooseOther()} disabled={busy}>
+          Choose folder…
+        </button>
+      </div>
+    </Modal>
+  );
+}
 
 function ExportJsonModal({ onClose }: { onClose: () => void }) {
   const vaultInfo = useStore((s) => s.vaultInfo);
@@ -59,12 +122,24 @@ export default function SettingsScreen() {
   const setAccent = useStore((s) => s.setAccent);
   const theme = useStore((s) => s.theme);
   const setTheme = useStore((s) => s.setTheme);
+  const density = useStore((s) => s.density);
+  const setDensity = useStore((s) => s.setDensity);
+  const autoBackup = useStore((s) => s.autoBackup);
+  const setAutoBackup = useStore((s) => s.setAutoBackup);
   const importMode = useStore((s) => s.importMode);
   const setImportMode = useStore((s) => s.setImportMode);
   const backupVault = useStore((s) => s.backupVault);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
   const [backupsOpen, setBackupsOpen] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
+
+  useEffect(() => {
+    getVersion()
+      .then(setAppVersion)
+      .catch(() => setAppVersion(null));
+  }, []);
 
   const frames = (rolls ?? []).flatMap((r) => r.frames).length;
 
@@ -132,7 +207,7 @@ export default function SettingsScreen() {
       <div className="topbar">
         <div>
           <h1>Settings</h1>
-          <div className="sub">FilmLogPro 0.2.0 · all data stays in your vault</div>
+          <div className="sub">FilmLogPro {appVersion ?? ""} · all data stays in your vault</div>
         </div>
       </div>
 
@@ -150,6 +225,7 @@ export default function SettingsScreen() {
                 </div>
               </div>
               <div className="control">
+                <button className="btn" onClick={() => setSwitchOpen(true)}>Switch vault…</button>
                 <button className="btn" onClick={() => void revealVault()}>Reveal in Explorer</button>
               </div>
             </div>
@@ -159,6 +235,16 @@ export default function SettingsScreen() {
                 <div className="desc">Copies every vault JSON file into .filmlogpro\backups\ — scans are never copied.</div>
               </div>
               <div className="control">
+                <select
+                  className="input"
+                  value={autoBackup}
+                  onChange={(e) => void setAutoBackup(e.target.value as "off" | "daily" | "weekly")}
+                  title="Automatic backup on app start, when the last one is older than the interval"
+                >
+                  <option value="off">Auto: off</option>
+                  <option value="daily">Auto: daily</option>
+                  <option value="weekly">Auto: weekly</option>
+                </select>
                 <button className="btn" onClick={() => setBackupsOpen(true)}>Backups…</button>
                 <button className="btn primary" onClick={() => void backupNow()} disabled={busy === "backup"}>
                   {busy === "backup" ? "Backing up…" : "Back up now"}
@@ -196,6 +282,19 @@ export default function SettingsScreen() {
                 <div className="seg">
                   <span className={theme === "dark" ? "on" : ""} onClick={() => void setTheme("dark")}>Dark</span>
                   <span className={theme === "light" ? "on" : ""} onClick={() => void setTheme("light")}>Light</span>
+                  <span className={theme === "system" ? "on" : ""} onClick={() => void setTheme("system")}>System</span>
+                </div>
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="info">
+                <h4>Density</h4>
+                <div className="desc">Compact tightens paddings to show more per screen.</div>
+              </div>
+              <div className="control">
+                <div className="seg">
+                  <span className={density === "comfortable" ? "on" : ""} onClick={() => void setDensity("comfortable")}>Comfortable</span>
+                  <span className={density === "compact" ? "on" : ""} onClick={() => void setDensity("compact")}>Compact</span>
                 </div>
               </div>
             </div>
@@ -269,7 +368,7 @@ export default function SettingsScreen() {
           <div className="panel">
             <h2>About</h2>
             <div className="kv">
-              <span className="k">Version</span><span>0.2.0</span>
+              <span className="k">Version</span><span>{appVersion ?? "—"}</span>
               <span className="k">License</span><span>CC BY-NC 4.0 · © 2026 Panagiotis Smponias</span>
               <span className="k">Data</span><span>Local-first JSON vault — no accounts, no cloud</span>
             </div>
@@ -279,6 +378,7 @@ export default function SettingsScreen() {
 
       {trashOpen && <TrashModal onClose={() => setTrashOpen(false)} />}
       {backupsOpen && <BackupsModal onClose={() => setBackupsOpen(false)} />}
+      {switchOpen && <VaultSwitchModal onClose={() => setSwitchOpen(false)} />}
     </>
   );
 }

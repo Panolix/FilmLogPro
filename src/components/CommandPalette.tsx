@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { useStore } from "../store";
 import { stockLabel } from "../stocks";
 
@@ -7,6 +8,12 @@ interface Result {
   id: string;
   title: string;
   sub: string;
+  thumb?: string;
+}
+
+function frameThumb(scanFolder: string | undefined, fileName: string | undefined): string | undefined {
+  if (!scanFolder || !fileName) return undefined;
+  return convertFileSrc(`${scanFolder.replace(/[\\/]+$/, "")}/${fileName}`);
 }
 
 export default function CommandPalette() {
@@ -29,6 +36,7 @@ export default function CommandPalette() {
         id: roll.id,
         title: `#${String(roll.number).padStart(3, "0")} — ${stockLabel(roll.stockRef)} @ ${roll.ei}`,
         sub: `${roll.status} · ${roll.dateLoaded}${roll.location ? ` · ${roll.location}` : ""}`,
+        thumb: frameThumb(roll.scanFolder, roll.frames.find((f) => f.fileName)?.fileName),
       });
       for (const frame of roll.frames) {
         if (frame.tags.length || frame.note) {
@@ -37,6 +45,7 @@ export default function CommandPalette() {
             id: `${roll.id}:${frame.index}`,
             title: `#${String(roll.number).padStart(3, "0")} · Frame ${frame.index}`,
             sub: [...frame.tags, frame.note].filter(Boolean).join(" · "),
+            thumb: frameThumb(roll.scanFolder, frame.fileName),
           });
         }
       }
@@ -113,6 +122,16 @@ export default function CommandPalette() {
               onMouseEnter={() => setCursor(index)}
               onClick={() => activate(result)}
             >
+              {result.thumb && (
+                <img
+                  className="palette-thumb"
+                  src={result.thumb}
+                  alt=""
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+              )}
               <span className={`res res-flat palette-kind`}>{result.kind}</span>
               <div className="grow">
                 <div className="title">{result.title}</div>

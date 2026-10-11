@@ -24,11 +24,28 @@ const VAULT_KEY = "vaultPath";
 const GEAR_FILE = "gear.json";
 const CHEMISTRY_FILE = "chemistry.json";
 
+type ThemeSetting = "dark" | "light" | "system";
+type DensitySetting = "comfortable" | "compact";
+type AutoBackupSetting = "off" | "daily" | "weekly";
+
+const mql = window.matchMedia("(prefers-color-scheme: light)");
+let mqlBound = false;
+
 const EMPTY_GEAR: GearData = { cameras: [], lenses: [], maintenance: [] };
 const EMPTY_CHEMISTRY: ChemistryData = { filmStock: [], chemistry: [], shoppingList: [] };
 
 const rollPath = (id: string) => `Rolls/${id}.json`;
 const sessionPath = (id: string) => `Dev Sessions/${id}.json`;
+
+async function loadVaultData() {
+  const [gear, rolls, sessions, chemistry] = await Promise.all([
+    repo.readJson<GearData>(GEAR_FILE),
+    loadJsonList<Roll>("Rolls", (r) => (r as Roll).number),
+    loadJsonList<DevSession>("Dev Sessions", (s) => (s as DevSession).date),
+    repo.readJson<ChemistryData>(CHEMISTRY_FILE),
+  ]);
+  return { gear, rolls, sessions, chemistry };
+}
 
 interface AppState {
   ready: boolean;
@@ -41,7 +58,10 @@ interface AppState {
   screen: Screen;
   selectedRollId: string | null;
   accent: string;
-  theme: "dark" | "light";
+  theme: ThemeSetting;
+  density: DensitySetting;
+  autoBackup: AutoBackupSetting;
+  vaultRecents: string[];
   importMode: "reference" | "copy";
   paletteOpen: boolean;
   setScreen: (screen: Screen) => void;
@@ -49,7 +69,10 @@ interface AppState {
   closeRoll: () => void;
   setPaletteOpen: (open: boolean) => void;
   setAccent: (color: string, persist?: boolean) => Promise<void>;
-  setTheme: (theme: "dark" | "light") => Promise<void>;
+  setTheme: (theme: ThemeSetting) => Promise<void>;
+  setDensity: (density: DensitySetting) => Promise<void>;
+  setAutoBackup: (value: AutoBackupSetting) => Promise<void>;
+  switchVault: (path: string) => Promise<void>;
   setImportMode: (mode: "reference" | "copy") => Promise<void>;
   reloadData: () => Promise<void>;
   bootstrap: () => Promise<void>;
@@ -166,8 +189,9 @@ async function snapshotData(file: string, data: unknown): Promise<void> {
   }
 }
 
-function applyTheme(theme: "dark" | "light", accent: string) {
-  if (theme === "light") {
+function applyTheme(theme: ThemeSetting, accent: string) {
+  const effective = theme === "system" ? (mql.matches ? "light" : "dark") : theme;
+  if (effective === "light") {
     document.documentElement.dataset.theme = "light";
     if (accent === "#ffb366") {
       document.documentElement.style.removeProperty("--accent");
@@ -178,6 +202,14 @@ function applyTheme(theme: "dark" | "light", accent: string) {
   } else {
     delete document.documentElement.dataset.theme;
     applyAccent(accent);
+  }
+}
+
+function applyDensity(density: DensitySetting) {
+  if (density === "compact") {
+    document.documentElement.dataset.density = "compact";
+  } else {
+    delete document.documentElement.dataset.density;
   }
 }
 
@@ -193,6 +225,9 @@ export const useStore = create<AppState>((set, get) => ({
   selectedRollId: null,
   accent: "#ffb366",
   theme: "dark",
+  density: "comfortable",
+  autoBackup: "off",
+  vaultRecents: [],
   importMode: "reference",
   paletteOpen: false,
 
@@ -218,6 +253,27 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const settings = await load(SETTINGS_STORE, { autoSave: true });
       await settings.set("theme", theme);
+    } catch {
+      return;
+    }
+  },
+
+  setDensity: async (density) => {
+    applyDensity(density);
+    set({ density });
+    try {
+      const settings = await load(SETTINGS_STORE, { autoSave: true });
+      await settings.set("density", density);
+    } catch {
+      return;
+    }
+  },
+
+  setAutoBackup: async (value) => {
+    set({ autoBackup: value });
+    try {
+      const settings = await load(SETTINGS_STORE, { autoSave: true });
+      await settings.set("autoBackup", value);
     } catch {
       return;
     }
@@ -251,7 +307,10 @@ export const useStore = create<AppState>((set, get) => ({
       const settings = await load(SETTINGS_STORE, { autoSave: true });
       const saved = await settings.get<string>(VAULT_KEY);
       const accent = await settings.get<string>("accentColor");
-      const theme = await settings.get<"dark" | "light">("theme");
+      const theme = await settings.get<ThemeSetting>("theme");
+      const density = await settings.get<DensitySetting>("density");
+      const autoBackup = await settings.get<AutoBackupSetting>("autoBackup");
+      const recents = await settings.get<string[]>("vaultRecents");
       const importMode = await settings.get<"reference" | "copy">("importMode");
       if (importMode === "copy") {
         set({ importMode: "copy" });
@@ -260,28 +319,56 @@ export const useStore = create<AppState>((set, get) => ({
         applyAccent(accent);
         set({ accent });
       }
-      if (theme === "light" || theme === "dark") {
+      if (theme === "light" || theme === "dark" || theme === "system") {
         applyTheme(theme, accent ?? "#ffb366");
         set({ theme });
       }
+      if (density === "compact") {
+        applyDensity(density);
+        set({ density });
+      }
+      if (autoBackup === "daily" || autoBackup === "weekly") {
+        set({ autoBackup });
+      }
+      if (recents) {
+        set({ vaultRecents: recents });
+      }
+      if (!mqlBound) {
+        mqlBound = true;
+        mql.addEventListener("change", () => {
+          const state = get();
+          if (state.theme === "system") applyTheme("system", state.accent);
+        });
+      }
       if (saved) {
         const info = await initVault(saved);
-        const [gear, rolls, sessions, chemistry] = await Promise.all([
-          repo.readJson<GearData>(GEAR_FILE),
-          loadJsonList<Roll>("Rolls", (r) => (r as Roll).number),
-          loadJsonList<DevSession>("Dev Sessions", (s) => (s as DevSession).date),
-          repo.readJson<ChemistryData>(CHEMISTRY_FILE),
-        ]);
+        const data = await loadVaultData();
         set({
           vaultPath: info.path,
           vaultInfo: info,
-          gear,
-          rolls,
-          sessions,
-          chemistry,
+          ...data,
           ready: true,
           accent: accent ?? "#ffb366",
         });
+        const recentsNext = [saved, ...(recents ?? []).filter((r) => r !== saved)].slice(0, 5);
+        set({ vaultRecents: recentsNext });
+        try {
+          await settings.set("vaultRecents", recentsNext);
+        } catch {
+          return;
+        }
+        if (autoBackup === "daily" || autoBackup === "weekly") {
+          try {
+            const backups = await repo.listBackups();
+            const latest = backups.reduce((max, b) => Math.max(max, b.created_ms), 0);
+            const intervalMs = (autoBackup === "daily" ? 1 : 7) * 24 * 3600 * 1000;
+            if (Date.now() - latest > intervalMs) {
+              await repo.backupVault();
+            }
+          } catch {
+            return;
+          }
+        }
         return;
       }
     } catch {
@@ -294,17 +381,25 @@ export const useStore = create<AppState>((set, get) => ({
   pickVault: async () => {
     const selection = await open({ directory: true, multiple: false });
     if (!selection) return;
-    const info = await initVault(selection as string);
-    const [gear, rolls, sessions, chemistry] = await Promise.all([
-      repo.readJson<GearData>(GEAR_FILE),
-      loadJsonList<Roll>("Rolls", (r) => (r as Roll).number),
-      loadJsonList<DevSession>("Dev Sessions", (s) => (s as DevSession).date),
-      repo.readJson<ChemistryData>(CHEMISTRY_FILE),
-    ]);
-    set({ vaultPath: info.path, vaultInfo: info, gear, rolls, sessions, chemistry });
+    await get().switchVault(selection as string);
+  },
+
+  switchVault: async (path) => {
+    const info = await initVault(path);
+    const data = await loadVaultData();
+    set({
+      vaultPath: info.path,
+      vaultInfo: info,
+      ...data,
+      selectedRollId: null,
+      screen: "dashboard",
+    });
     try {
       const settings = await load(SETTINGS_STORE, { autoSave: true });
-      await settings.set(VAULT_KEY, info.path);
+      await settings.set(VAULT_KEY, path);
+      const recentsNext = [path, ...(get().vaultRecents ?? []).filter((r) => r !== path)].slice(0, 5);
+      set({ vaultRecents: recentsNext });
+      await settings.set("vaultRecents", recentsNext);
     } catch {
       return;
     }

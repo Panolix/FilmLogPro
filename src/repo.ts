@@ -23,6 +23,8 @@ export const repo = {
   readFileBase64: (path: string) => invoke<string>("read_file_base64", { path }),
   copyScansToVault: (sourceDir: string, fileNames: string[], subFolder: string) =>
     invoke<string>("copy_scans_to_vault", { sourceDir, fileNames, subFolder }),
+  writeXmpSidecars: (files: { path: string; contents: string }[]) =>
+    invoke<number>("write_xmp_sidecars", { files }),
 };
 
 export function newId(): string {

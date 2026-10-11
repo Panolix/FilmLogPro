@@ -166,6 +166,23 @@ Rules (carried over from TeacherPro experience):
   - [x] D13 Own app icon (film-frame mark, full set via tauri icon)
   - [x] D14 CI runs cargo test, not just cargo check
 
+- [x] **Phase 14 — v0.3: system theme, auto-backup, multi-vault, metadata** ← *done*
+  - [x] Releases housekeeping: v0.1.0 draft deleted, v0.2.0 published live; v0.2.0 MSI
+    downloaded to the user's Downloads folder; unused mockup style variants removed from repo
+  - [x] Live app version in Settings via `getVersion()` (no more hardcoded strings)
+  - [x] "System" theme option — follows OS light/dark live (media-query listener)
+  - [x] Compact density mode (token-level spacing reductions, persisted)
+  - [x] Scheduled auto-backup: Off/Daily/Weekly — on app start, backs up when the newest
+    snapshot is older than the interval
+  - [x] Multi-vault: "Switch vault…" lists recently opened vaults + folder picker; switching
+    reloads all data and updates the recents list (current vault always untouched)
+  - [x] Frame thumbnails in the Ctrl+K palette (roll and frame results)
+  - [x] XMP sidecar export: "Write XMP sidecars" per roll — Adobe-standard .xmp next to each
+    scan with rating (xmp:Rating), Keeper label, tags (dc:subject) and description; chosen over
+    in-file EXIF editing because sidecars are lossless and cannot damage irreplaceable scans
+  - [x] Settings layout: import-mode radio row restructured (full-width cards, no crushed labels)
+  - Verified: `npm run build` green · `cargo test` 8/8 green
+
 - [x] **Phase 12 — user-reported round 1** ← *done*
   - [x] Working light mode: token override block + filmstrip stays dark in light mode
     (contact-sheet-on-paper look); accent contrast handled (default amber swaps to a darker
@@ -250,6 +267,23 @@ Rules (carried over from TeacherPro experience):
 - Build status: `npm run build` green, `cargo check` green.
 - Remaining before release: user commits + pushes `v0.1.0` tag (pipeline builds Win/macOS/Linux
   installers); screenshots for README; scheduled auto-backup (optional).
+
+### 2026-10-10 — Phase 14 (v0.3) complete
+- GitHub: v0.2.0 published live, v0.1.0 draft deleted, v0.2.0 MSI delivered to Downloads.
+- Theme system extended to "system" (OS-following via matchMedia listener, StrictMode-safe).
+- Density: compact mode via `[data-density='compact']` spacing tokens; Settings segmented control.
+- Auto-backup scheduler: Off/Daily/Weekly; on bootstrap compares newest backup age against the
+  interval and backs up silently.
+- Multi-vault: `switchVault(path)` action + recents list (max 5) persisted in settings store;
+  VaultSwitchModal in Settings; switching reloads all data and resets navigation.
+- Palette: roll and frame results show scan thumbnails (asset protocol, on-error hidden).
+- XMP sidecars: `write_xmp_sidecars` Rust command (.xmp-validated, parent-folder-checked);
+  per-frame Adobe XMP with dc:description, dc:subject bag, xmp:Rating, xmp:Label "Keeper".
+  Decision recorded: sidecars over in-file EXIF (lossless, non-destructive to scans).
+- Settings import-mode row: radio cards now full-width on their own row (content-width flex bug).
+- Version bumped to 0.3.0 across manifests via sync-version; Settings version now read live from
+  the app binary.
+- Build status: `npm run build` green, `cargo test` 8/8 green.
 
 ### 2026-10-10 — Phase 11 (v0.2) complete
 - Edit-everything: rolls (RollFormModal gained edit mode incl. date finished), dev sessions

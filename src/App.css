@@ -620,3 +620,18 @@ button.search:hover { border-color: #4a4a4a; }
 @media (max-width: 1000px) {
     .two-col, .frame-panel { grid-template-columns: 1fr; }
 }
+
+:root[data-density='compact'] .main { padding: 14px 24px 24px; }
+:root[data-density='compact'] .topbar { padding: 8px 0; margin-bottom: 16px; }
+:root[data-density='compact'] .card { padding: 12px; }
+:root[data-density='compact'] .row-item { padding: 8px 12px; }
+:root[data-density='compact'] .stat-card { padding: 12px 14px; }
+:root[data-density='compact'] .stat-card .value { font-size: 22px; }
+:root[data-density='compact'] .panel { padding: 14px; }
+:root[data-density='compact'] .card-grid { gap: 10px; }
+:root[data-density='compact'] section { margin-bottom: 20px; }
+
+.palette-thumb { width: 34px; height: 23px; object-fit: cover; border-radius: 3px; flex-shrink: 0; border: 1px solid var(--border-soft); }
+
+.set-row .control.radio-col { flex: 1 1 100%; max-width: 100%; }
+.set-row .control.radio-col .radio { width: 100%; }
