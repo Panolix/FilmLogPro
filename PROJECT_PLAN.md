@@ -193,6 +193,22 @@ Rules (carried over from TeacherPro experience):
   - [x] v0.3.0 tagged → installers building (medium format + camera guard included)
   - Verified: `npm run build` green · `cargo test` 8/8 green
 
+- [x] **Phase 16 — scan-format reality pass** ← *done (user-corrected: scans are TIFF/DNG/RAW/JPEG/PNG, never WebP/AVIF)*
+  - [x] Rust thumbnail pipeline: `frame_thumbnail` command decodes TIFF/JPEG/PNG/WebP via the
+    `image` crate, resizes (Triangle filter), encodes JPEG, and caches to
+    `.filmlogpro\thumbs\<hash>.jpg` (key = path + size + mtime + max side) — repeat opens instant
+  - [x] Filmstrip cells, frame panel preview, lightbox and palette thumbnails all render through
+    the Rust pipeline — TIFF scans now display correctly everywhere (the webview cannot decode TIFF)
+  - [x] Contact-sheet PDF embeds TIFF scans via the pipeline; only DNG/RAW (no decodable preview)
+    render as placeholders and are counted
+  - [x] Import filter accepts DNG + camera RAW extensions (cr2/cr3/nef/arw/raf/orf/rw2/heic/heif);
+    WebP/AVIF scan assumptions removed (that was website-brain — real scans never arrive as those)
+  - [x] In-memory + on-disk thumbnail cache; test added (PNG → data URL, cache file created,
+    garbage rejected) — 9 tests total
+  - [x] v0.3.0 build cancelled, draft + tag deleted, fix committed (cf04ec5), v0.3.0 re-tagged →
+    installers rebuilt with TIFF support
+  - Verified: `npm run build` green · `cargo test` 9/9 green
+
 - [x] **Phase 12 — user-reported round 1** ← *done*
   - [x] Working light mode: token override block + filmstrip stays dark in light mode
     (contact-sheet-on-paper look); accent contrast handled (default amber swaps to a darker
@@ -277,6 +293,19 @@ Rules (carried over from TeacherPro experience):
 - Build status: `npm run build` green, `cargo check` green.
 - Remaining before release: user commits + pushes `v0.1.0` tag (pipeline builds Win/macOS/Linux
   installers); screenshots for README; scheduled auto-backup (optional).
+
+### 2026-10-10 — Phase 16 — scan-format reality pass (user correction)
+- User corrected a wrong assumption: film scans arrive as TIFF/DNG/RAW/JPEG/PNG — WebP/AVIF was
+  website-brain (cityframe serves those, scanners do not produce them).
+- Consequence fixed: the webview cannot decode TIFF, so every image surface (filmstrip, panel,
+  lightbox, palette, contact-sheet PDF) previously showed placeholders for TIFF scans. Now a Rust
+  pipeline (image crate) decodes + resizes + JPEG-encodes with a content-hash disk cache under
+  `.filmlogpro\thumbs\`; all surfaces consume `frame_thumbnail`. Import filter gained DNG and
+  camera-RAW extensions and dropped webp/avif.
+- v0.3.0 build cancelled mid-run, draft + tag deleted, fix pushed, v0.3.0 re-tagged so the
+  installers actually handle real scans.
+- Tests: 9/9 (added thumbnail generate/cache/reject-garbage test using the image crate).
+- Build status: `npm run build` green, `cargo test` 9/9 green.
 
 ### 2026-10-10 — Phase 15 — medium format + camera guard, v0.3.0 tagged
 - Camera format now a real field (datalist 135/120/110/Sheet); was hardcoded "135".
