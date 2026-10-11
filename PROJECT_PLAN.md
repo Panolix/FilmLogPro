@@ -149,6 +149,43 @@ Rules (carried over from TeacherPro experience):
   - [x] .github/workflows/ci.yml — frontend build + cargo check on ubuntu/windows/macos
   - [x] README.md, LICENSE (CC BY-NC 4.0)
   - [ ] First tagged release v0.1.0 (user decision) + screenshots for README
+  - [x] v0.1.0 tag pushed; Release workflow completed — all 3 platforms built (MSI, NSIS exe,
+    universal DMG, deb, rpm, AppImage); draft release with 7 assets awaiting publish
+
+- [x] **Phase 11 — v0.2: edit-everything + speed + safety** ← *done*
+  - [x] A1 Edit roll (stock/camera/lens/EI/push/dates/location after creation)
+  - [x] A2 Edit dev session (recipe + verdicts; syncs attached rolls)
+  - [x] A3 Edit chemistry item + film-stock entry
+  - [x] A4 Re-import scans preserves existing frame ratings (merge by filename)
+  - [x] A5 Attach lenses to cameras (field + form + table column)
+  - [x] B7 Keyboard rating flow (J/K or arrows, 1–5 rate, 0 clear, X keeper)
+  - [x] B8 Frame lightbox (fullscreen, arrow navigation)
+  - [x] C10 Backup list + restore UI
+  - [x] C11 Snapshot gear/chemistry before destructive deletes (into Snapshots\)
+  - [x] C12 Lab development cost in spend estimate
+  - [x] D13 Own app icon (film-frame mark, full set via tauri icon)
+  - [x] D14 CI runs cargo test, not just cargo check
+
+- [x] **Phase 12 — user-reported round 1** ← *done*
+  - [x] Working light mode: token override block + filmstrip stays dark in light mode
+    (contact-sheet-on-paper look); accent contrast handled (default amber swaps to a darker
+    amber on light, custom accents kept); persisted in settings store
+  - [x] Trash "Delete all (N)" button (`empty_trash` Rust command) with confirmation
+  - [x] Contact-sheet PDF export per roll: A4 landscape, 4×3 frames per page, roll header
+    (stock/EI/push/camera/lens/dates/dev/archive), per-frame rating + KEEPER labels, page numbers;
+    JPEG/PNG embedded via `read_file_base64`, WebP/AVIF via canvas, TIFF frames get a
+    "no preview" placeholder (counted and reported); saved through `save_base64_file`
+  - Verified: `npm run build` green · `cargo test` 8/8 green
+
+- [x] **Phase 13 — import modes + responsive pass** ← *done*
+  - [x] "Copy into vault" implemented for real: `copy_scans_to_vault` Rust command duplicates
+    chosen scans into `Vault\Scans\roll-XXX\`; Import modal branches on the selected mode and
+    explains it; mode selection is interactive and persisted
+  - [x] Responsive pass: main content centers on ultra-wide (max-width 1280 + auto margins),
+    stat cards and filmstrip frames now use fluid auto-fit/auto-fill columns (no fixed 4/6
+    counts), lost max-width media query restored (two-column layouts collapse below 1000px)
+  - Verified: `npm run build` green · `cargo test` 8/8 green
+  - Verified: `npm run build` green · `cargo test` 8/8 green after each chunk
 
 ## 6. Status log
 
@@ -213,6 +250,40 @@ Rules (carried over from TeacherPro experience):
 - Build status: `npm run build` green, `cargo check` green.
 - Remaining before release: user commits + pushes `v0.1.0` tag (pipeline builds Win/macOS/Linux
   installers); screenshots for README; scheduled auto-backup (optional).
+
+### 2026-10-10 — Phase 11 (v0.2) complete
+- Edit-everything: rolls (RollFormModal gained edit mode incl. date finished), dev sessions
+  (SessionEditModal: recipe fields + per-roll verdicts; self sessions re-stamp attached rolls),
+  chemistry items and film-stock entries (edit modals with price fields).
+- Scan re-import now merges by filename — ratings, keepers, tags, notes and exposure survive.
+- Lenses can be attached to cameras (form select + table column).
+- Keyboard rating in roll detail: J/K or ↑↓ move, 1–5 rate, 0 clear, X toggle keeper, Esc deselect
+  (inactive while a modal is open or focus is in an input).
+- Frame lightbox: click the preview (or zoom) → fullscreen with ←/→ navigation, rating/keeper readout.
+- Backups: `list_backups` + `restore_backup` Rust commands; BackupsModal lists snapshots with date
+  and file counts, restores with confirmation (additive restore — files not in the backup are kept).
+- Safety snapshots: deleting a camera/lens/chemistry item first writes a full snapshot of the
+  affected JSON into `Snapshots\` (unrecoverable edits are now recoverable by hand).
+- Lab costs: lab branch of the dev modal takes a € cost; roll header chip shows it; Stats adds it
+  to development spend.
+- Own icon: 1024px film-frame mark drawn programmatically (amber frame + sprocket holes on black),
+  full icon set generated via `tauri icon` (.ico/.icns/pngs + mobile).
+- CI: `cargo check` step replaced with `cargo test`.
+- Verified after each chunk: `npm run build` green, `cargo test` 8/8 green.
+- Not committed yet — commit + push (and optionally tag v0.2.0) on user decision.
+
+### 2026-10-10 — Phase 12 — user-reported round 1 complete
+- Light mode implemented for real: `:root[data-theme='light']` token override; filmstrip remains
+  dark in light mode (deliberate — contact sheet on paper); accent contrast: default amber is
+  swapped for a darker light-mode amber, custom user accents are kept as-is; theme persisted and
+  applied at bootstrap; Settings theme toggle now functional.
+- Trash: `empty_trash` command + "Delete all (N)" button with confirmation.
+- Contact-sheet PDF: new `jspdf` dependency; `save_base64_file` + `read_file_base64` Rust commands
+  (base64 crate added); `src/utils/contactSheet.ts` builds A4-landscape sheets (4×3 grid) with roll
+  metadata header and per-frame labels; TIFF not embeddable by jsPDF — those frames render as
+  placeholders and the count is reported in the completion alert.
+- Rust additions verified by `cargo test` (8/8); frontend `npm run build` green.
+- Note: two PowerShell-encoded files were touched this round; on-disk UTF-8 verified clean.
 
 ### 2026-10-10 — Full verification pass
 - Added a Rust test suite (8 tests, all passing) by extracting command logic into `*_at(&Path)`

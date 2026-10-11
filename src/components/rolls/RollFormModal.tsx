@@ -2,51 +2,62 @@ import { useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { STOCKS, stockById, stockLabel } from "../../stocks";
+import type { Roll } from "../../types";
 
 interface RollFormModalProps {
+  initial?: Roll;
   onClose: () => void;
 }
 
-export default function RollFormModal({ onClose }: RollFormModalProps) {
+export default function RollFormModal({ initial, onClose }: RollFormModalProps) {
   const gear = useStore((s) => s.gear);
   const createRoll = useStore((s) => s.createRoll);
+  const updateRoll = useStore((s) => s.updateRoll);
 
-  const [stockRef, setStockRef] = useState(STOCKS[0].id);
-  const [ei, setEi] = useState(String(STOCKS[0].boxIso));
-  const [cameraId, setCameraId] = useState("");
-  const [lensId, setLensId] = useState("");
-  const [pushStops, setPushStops] = useState("0");
-  const [dateLoaded, setDateLoaded] = useState(new Date().toISOString().slice(0, 10));
-  const [location, setLocation] = useState("");
+  const [stockRef, setStockRef] = useState(initial?.stockRef ?? STOCKS[0].id);
+  const [ei, setEi] = useState(String(initial?.ei ?? STOCKS[0].boxIso));
+  const [cameraId, setCameraId] = useState(initial?.cameraId ?? "");
+  const [lensId, setLensId] = useState(initial?.lensId ?? "");
+  const [pushStops, setPushStops] = useState(String(initial?.pushStops ?? 0));
+  const [dateLoaded, setDateLoaded] = useState(initial?.dateLoaded ?? new Date().toISOString().slice(0, 10));
+  const [dateFinished, setDateFinished] = useState(initial?.dateFinished ?? "");
+  const [location, setLocation] = useState(initial?.location ?? "");
   const [saving, setSaving] = useState(false);
 
   const pickStock = (id: string) => {
     setStockRef(id);
-    setEi(String(stockById(id).boxIso));
+    if (!initial) setEi(String(stockById(id).boxIso));
   };
 
   const submit = async () => {
     setSaving(true);
     try {
-      await createRoll({
+      const patch = {
         stockRef,
+        stockName: stockLabel(stockRef),
         ei: Number(ei) || stockById(stockRef).boxIso,
         cameraId: cameraId || undefined,
         lensId: lensId || undefined,
         pushStops: Number(pushStops) || 0,
         dateLoaded,
+        dateFinished: dateFinished || undefined,
         location: location.trim() || undefined,
-      });
+      };
+      if (initial) {
+        await updateRoll(initial.id, patch);
+      } else {
+        await createRoll(patch);
+      }
       onClose();
     } catch (error) {
-      window.alert(`Failed to create roll: ${error}`);
+      window.alert(`Failed to save roll: ${error}`);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="New roll" onClose={onClose}>
+    <Modal title={initial ? `Edit roll #${String(initial.number).padStart(3, "0")}` : "New roll"} onClose={onClose}>
       <div className="form-grid">
         <label className="form-field">
           <span>Film stock</span>
@@ -94,6 +105,12 @@ export default function RollFormModal({ onClose }: RollFormModalProps) {
           <span>Date loaded</span>
           <input type="date" value={dateLoaded} onChange={(e) => setDateLoaded(e.target.value)} />
         </label>
+        {initial && (
+          <label className="form-field">
+            <span>Date finished</span>
+            <input type="date" value={dateFinished} onChange={(e) => setDateFinished(e.target.value)} />
+          </label>
+        )}
         <label className="form-field span-2">
           <span>Location (optional)</span>
           <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Athens" />
@@ -102,7 +119,7 @@ export default function RollFormModal({ onClose }: RollFormModalProps) {
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
-          {saving ? "Creating…" : "Create roll"}
+          {saving ? "Saving…" : initial ? "Save changes" : "Create roll"}
         </button>
       </div>
     </Modal>

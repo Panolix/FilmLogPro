@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import Modal from "../Modal";
+import RollFormModal from "./RollFormModal";
 import { useStore } from "../../store";
 import { stockLabel, BW_DEVELOPERS } from "../../stocks";
+import { buildContactSheetBase64 } from "../../utils/contactSheet";
 import { statusBadgeClass } from "./RollsScreen";
 import type { Frame, Roll } from "../../types";
 
@@ -95,13 +97,17 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   const [tempC, setTempC] = useState("20");
   const [time, setTime] = useState("");
   const [labName, setLabName] = useState("");
+  const [labCost, setLabCost] = useState("");
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
     setSaving(true);
     try {
       if (kind === "lab") {
-        await setDeveloped(roll.id, { developer: "" }, labName.trim() || "Lab");
+        await setDeveloped(roll.id, { developer: "" }, {
+          labName: labName.trim() || "Lab",
+          cost: labCost ? Number(labCost) : undefined,
+        });
       } else {
         await setDeveloped(roll.id, {
           developer: developer.trim(),
@@ -155,9 +161,13 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
         </div>
       ) : (
         <div className="form-grid">
-          <label className="form-field span-2">
+          <label className="form-field">
             <span>Lab name</span>
             <input value={labName} onChange={(e) => setLabName(e.target.value)} autoFocus />
+          </label>
+          <label className="form-field">
+            <span>Cost (€, optional)</span>
+            <input type="number" step="0.01" value={labCost} onChange={(e) => setLabCost(e.target.value)} />
           </label>
         </div>
       )}
@@ -213,6 +223,7 @@ function ArchiveModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
 
 function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   const importScans = useStore((s) => s.importScans);
+  const importMode = useStore((s) => s.importMode);
   const [folder, setFolder] = useState(roll.scanFolder ?? "");
   const [files, setFiles] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -237,7 +248,15 @@ function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
     if (!folder || !files || files.length === 0) return;
     setBusy(true);
     try {
-      await importScans(roll.id, folder, files);
+      let targetFolder = folder;
+      if (importMode === "copy") {
+        targetFolder = await invoke<string>("copy_scans_to_vault", {
+          sourceDir: folder,
+          fileNames: files,
+          subFolder: `roll-${String(roll.number).padStart(3, "0")}`,
+        });
+      }
+      await importScans(roll.id, targetFolder, files);
       onClose();
     } catch (error) {
       window.alert(`Failed to import: ${error}`);
@@ -249,8 +268,9 @@ function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   return (
     <Modal title="Import scans" onClose={onClose}>
       <p className="import-note">
-        Scans stay in place — FilmLogPro only references the folder. Frames are numbered in
-        filename order.
+        {importMode === "copy"
+          ? "Copy mode: files are duplicated into your vault (Scans\\roll-XXX) so it stays self-contained."
+          : "Reference mode: scans stay in place — FilmLogPro only links to the folder. Frames are numbered in filename order."}
       </p>
       <div className="set-row" style={{ paddingLeft: 0, paddingRight: 0 }}>
         <div className="info">
@@ -338,7 +358,9 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
   const deleteRoll = useStore((s) => s.deleteRoll);
 
   const [selectedFrame, setSelectedFrame] = useState<number | null>(null);
-  const [modal, setModal] = useState<"none" | "dev" | "archive" | "import" | "defaults">("none");
+  const [modal, setModal] = useState<"none" | "dev" | "archive" | "import" | "defaults" | "edit">("none");
+  const [lightbox, setLightbox] = useState(false);
+  const [busyPdf, setBusyPdf] = useState(false);
 
   const camera = gear?.cameras.find((c) => c.id === roll.cameraId);
   const lens = gear?.lenses.find((l) => l.id === roll.lensId);
@@ -356,10 +378,100 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
             ? { label: "Archive…", run: () => setModal("archive") }
             : null;
 
+  const exportPdf = async () => {
+    if (roll.frames.length === 0) return;
+    setBusyPdf(true);
+    try {
+      const { base64, skipped } = await buildContactSheetBase64(roll, gear ?? undefined);
+      const path = await saveDialog({
+        defaultPath: `contact-sheet-roll-${String(roll.number).padStart(3, "0")}.pdf`,
+        filters: [{ name: "PDF", extensions: ["pdf"] }],
+      });
+      if (!path) return;
+      await invoke("save_base64_file", { path, data: base64 });
+      window.alert(
+        skipped > 0
+          ? `Contact sheet saved.${skipped} frame${skipped === 1 ? "" : "s"} had no renderable image (TIFF scans cannot be embedded — convert to JPEG for full sheets).`
+          : "Contact sheet saved."
+      );
+    } catch (error) {
+      window.alert(`PDF export failed: ${error}`);
+    } finally {
+      setBusyPdf(false);
+    }
+  };
+
   const patchFrame = (patch: Partial<Frame>) => {
     if (selectedFrame == null) return;
     void updateFrame(roll.id, selectedFrame, patch);
   };
+
+  useEffect(() => {
+    if (roll.frames.length === 0 || modal !== "none" || lightbox) return;
+    const handler = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      const count = roll.frames.length;
+      const currentIndex = roll.frames.findIndex((f) => f.index === selectedFrame);
+      const move = (delta: number) => {
+        const nextIndex = currentIndex === -1 ? 0 : (currentIndex + delta + count) % count;
+        setSelectedFrame(roll.frames[nextIndex].index);
+      };
+      switch (event.key) {
+        case "j":
+        case "J":
+        case "ArrowDown":
+          event.preventDefault();
+          move(1);
+          break;
+        case "k":
+        case "K":
+        case "ArrowUp":
+          event.preventDefault();
+          move(-1);
+          break;
+        case "1":
+        case "2":
+        case "3":
+        case "4":
+        case "5":
+          if (selectedFrame != null) patchFrame({ rating: Number(event.key) });
+          break;
+        case "0":
+          if (selectedFrame != null) patchFrame({ rating: 0 });
+          break;
+        case "x":
+        case "X":
+          if (selectedFrame != null) {
+            const frame = roll.frames.find((f) => f.index === selectedFrame);
+            if (frame) patchFrame({ keeper: !frame.keeper });
+          }
+          break;
+        case "Escape":
+          setSelectedFrame(null);
+          break;
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  });
+
+  const lightboxIndex = roll.frames.findIndex((f) => f.index === selectedFrame);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setLightbox(false);
+      if (event.key === "ArrowRight" && lightboxIndex < roll.frames.length - 1) {
+        setSelectedFrame(roll.frames[lightboxIndex + 1].index);
+      }
+      if (event.key === "ArrowLeft" && lightboxIndex > 0) {
+        setSelectedFrame(roll.frames[lightboxIndex - 1].index);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [lightbox, lightboxIndex, roll.frames]);
 
   return (
     <>
@@ -379,7 +491,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           {roll.dateFinished && <span className="mchip">Finished <b>{roll.dateFinished}</b></span>}
           {roll.location && <span className="mchip">Location <b>{roll.location}</b></span>}
           {roll.dev && <span className="mchip">Dev <b>{[roll.dev.developer, roll.dev.dilution, roll.dev.tempC != null ? `${roll.dev.tempC}°C` : null, roll.dev.time].filter(Boolean).join(" · ")}</b></span>}
-          {roll.lab && <span className="mchip">Lab <b>{roll.lab.labName}</b></span>}
+          {roll.lab && <span className="mchip">Lab <b>{[roll.lab.labName, roll.lab.cost ? `€${roll.lab.cost}` : null].filter(Boolean).join(" · ")}</b></span>}
           {roll.archive && <span className="mchip">Archive <b>Binder {roll.archive.binder} · Page {roll.archive.page}</b></span>}
           {roll.defaultExposure && (
             <span className="mchip">
@@ -392,6 +504,12 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
       <div className="roll-actions">
         {action && (
           <button className="btn primary" onClick={action.run}>{action.label}</button>
+        )}
+        <button className="btn" onClick={() => setModal("edit")}>Edit roll…</button>
+        {roll.frames.length > 0 && (
+          <button className="btn" onClick={() => void exportPdf()} disabled={busyPdf}>
+            {busyPdf ? "Building PDF…" : "Contact sheet PDF"}
+          </button>
         )}
         <button className="btn" onClick={() => setModal("defaults")}>Exposure defaults…</button>
         <button
@@ -428,14 +546,14 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           </div>
           <div className="sprockets" />
           <div className="strip-note">
-            {roll.frames.length} frames · {keepers} keepers · ★ rating · ⚑ keeper
+            {roll.frames.length} frames · {keepers} keepers · ★ rating · ⚑ keeper · J/K or ↑↓ move · 1–5 rate · 0 clear · X keeper
           </div>
         </div>
       )}
 
       {frame && (
         <div className="frame-panel">
-          <div className="frame-preview">
+          <div className="frame-preview" style={{ cursor: "zoom-in" }} onClick={() => setLightbox(true)}>
             {roll.scanFolder && frame.fileName ? (
               <img
                 className="frame-img fit"
@@ -501,6 +619,41 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
       {modal === "archive" && <ArchiveModal roll={roll} onClose={() => setModal("none")} />}
       {modal === "import" && <ImportModal roll={roll} onClose={() => setModal("none")} />}
       {modal === "defaults" && <DefaultsModal roll={roll} onClose={() => setModal("none")} />}
+      {modal === "edit" && <RollFormModal initial={roll} onClose={() => setModal("none")} />}
+      {lightbox && frame && (
+        <div className="lightbox" onClick={() => setLightbox(false)}>
+          <div className="lightbox-inner" onClick={(e) => e.stopPropagation()}>
+            {roll.scanFolder && frame.fileName ? (
+              <img
+                src={convertFileSrc(`${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`)}
+                alt={`Frame ${frame.index}`}
+              />
+            ) : (
+              <div className="frame-placeholder tall">no preview</div>
+            )}
+            <div className="lightbox-bar">
+              <button
+                className="btn"
+                disabled={lightboxIndex <= 0}
+                onClick={() => setSelectedFrame(roll.frames[lightboxIndex - 1].index)}
+              >
+                ←
+              </button>
+              <span className="lightbox-info">
+                Frame {frame.index} of {roll.frames.length} · <span className="stars">{FrameStarsText(frame.rating)}</span>
+                {frame.keeper ? " · ⚑ keeper" : ""}
+              </span>
+              <button
+                className="btn"
+                disabled={lightboxIndex >= roll.frames.length - 1}
+                onClick={() => setSelectedFrame(roll.frames[lightboxIndex + 1].index)}
+              >
+                →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

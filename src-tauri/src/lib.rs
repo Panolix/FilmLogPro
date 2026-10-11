@@ -274,6 +274,23 @@ fn delete_permanent(name: String, state: State<'_, VaultState>) -> Result<(), St
     with_vault(&state, |root| delete_permanent_at(root, &name))
 }
 
+#[tauri::command]
+fn empty_trash(state: State<'_, VaultState>) -> Result<u32, String> {
+    with_vault(&state, |root| {
+        let trash = root.join("Trash");
+        let mut count = 0;
+        if let Ok(entries) = fs::read_dir(&trash) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file() && fs::remove_file(&path).is_ok() {
+                    count += 1;
+                }
+            }
+        }
+        Ok(count)
+    })
+}
+
 fn copy_json_dir(src_dir: &Path, dest_dir: &Path) -> Result<u32, String> {
     let mut copied = 0;
     if !src_dir.is_dir() {
@@ -355,12 +372,70 @@ fn backup_vault(state: State<'_, VaultState>) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn copy_scans_to_vault(
+    source_dir: String,
+    file_names: Vec<String>,
+    sub_folder: String,
+    state: State<'_, VaultState>,
+) -> Result<String, String> {
+    with_vault(&state, |root| {
+        let src = PathBuf::from(&source_dir);
+        if !src.is_dir() {
+            return Err(format!("Not a directory: {}", source_dir));
+        }
+        let dest = safe_join(root, &format!("Scans/{}", sub_folder))?;
+        fs::create_dir_all(&dest).map_err(|e| format!("Failed to create scan folder: {}", e))?;
+        let mut copied = 0;
+        for name in &file_names {
+            if name.contains('/') || name.contains('\\') || name.contains("..") {
+                return Err(format!("Invalid file name: {}", name));
+            }
+            let from = src.join(name);
+            if !from.is_file() {
+                continue;
+            }
+            fs::copy(&from, dest.join(name))
+                .map_err(|e| format!("Failed to copy {}: {}", name, e))?;
+            copied += 1;
+        }
+        if copied == 0 {
+            return Err("No files were copied".to_string());
+        }
+        Ok(dest.to_string_lossy().to_string())
+    })
+}
+
+#[tauri::command]
 fn save_text_file(path: String, contents: String) -> Result<(), String> {
     let target = PathBuf::from(&path);
     if target.parent().map(|p| !p.is_dir()).unwrap_or(true) {
         return Err(format!("Folder does not exist: {}", path));
     }
     fs::write(&target, contents).map_err(|e| format!("Failed to write file: {}", e))
+}
+
+#[tauri::command]
+fn save_base64_file(path: String, data: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    if target.parent().map(|p| !p.is_dir()).unwrap_or(true) {
+        return Err(format!("Folder does not exist: {}", path));
+    }
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&data)
+        .map_err(|e| format!("Invalid base64 data: {}", e))?;
+    fs::write(&target, bytes).map_err(|e| format!("Failed to write file: {}", e))
+}
+
+#[tauri::command]
+fn read_file_base64(path: String) -> Result<String, String> {
+    let target = PathBuf::from(&path);
+    if !target.is_file() {
+        return Err(format!("Not a file: {}", path));
+    }
+    let bytes = fs::read(&target).map_err(|e| format!("Failed to read file: {}", e))?;
+    use base64::Engine as _;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
 #[tauri::command]
@@ -424,6 +499,76 @@ fn export_bundle(path: String, state: State<'_, VaultState>) -> Result<(), Strin
     })
 }
 
+#[derive(Serialize)]
+struct BackupEntry {
+    name: String,
+    created_ms: u128,
+    files: u32,
+}
+
+fn list_backups_at(root: &Path) -> Result<Vec<BackupEntry>, String> {
+    let backups = root.join(".filmlogpro").join("backups");
+    let mut entries: Vec<BackupEntry> = Vec::new();
+    if let Ok(dirs) = fs::read_dir(&backups) {
+        for dir in dirs.flatten() {
+            let path = dir.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let name = match path.file_name().and_then(|n| n.to_str()) {
+                Some(n) if n.starts_with("backup-") => n.to_string(),
+                _ => continue,
+            };
+            let created_ms = name
+                .trim_start_matches("backup-")
+                .parse::<u128>()
+                .unwrap_or(0);
+            let mut files = count_json_files(&path);
+            files += count_json_files(&path.join("Rolls"));
+            files += count_json_files(&path.join("Dev Sessions"));
+            entries.push(BackupEntry {
+                name,
+                created_ms,
+                files,
+            });
+        }
+    }
+    entries.sort_by(|a, b| b.created_ms.cmp(&a.created_ms));
+    Ok(entries)
+}
+
+#[tauri::command]
+fn list_backups(state: State<'_, VaultState>) -> Result<Vec<BackupEntry>, String> {
+    with_vault(&state, |root| list_backups_at(root))
+}
+
+fn restore_backup_at(root: &Path, name: &str) -> Result<u32, String> {
+    if name.contains('/')
+        || name.contains('\\')
+        || name.contains("..")
+        || !name.starts_with("backup-")
+    {
+        return Err("Invalid backup name".to_string());
+    }
+    let backup = root.join(".filmlogpro").join("backups").join(name);
+    if !backup.is_dir() {
+        return Err("Backup not found".to_string());
+    }
+    let mut restored = 0;
+    restored += copy_json_dir(&backup, root)?;
+    restored += copy_json_dir(&backup.join("Rolls"), &root.join("Rolls"))?;
+    restored += copy_json_dir(&backup.join("Dev Sessions"), &root.join("Dev Sessions"))?;
+    if restored == 0 {
+        return Err("Backup is empty".to_string());
+    }
+    Ok(restored)
+}
+
+#[tauri::command]
+fn restore_backup(name: String, state: State<'_, VaultState>) -> Result<u32, String> {
+    with_vault(&state, |root| restore_backup_at(root, &name))
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -442,10 +587,16 @@ pub fn run() {
             backup_vault,
             list_scan_files,
             save_text_file,
+            save_base64_file,
+            read_file_base64,
             export_bundle,
             list_trash,
             restore_from_trash,
-            delete_permanent
+            delete_permanent,
+            empty_trash,
+            list_backups,
+            restore_backup,
+            copy_scans_to_vault
         ])
         .run(tauri::generate_context!())
         .expect("error while running FilmLogPro");

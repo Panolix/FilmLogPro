@@ -14,6 +14,15 @@ export const repo = {
   listTrash: () => invoke<{ name: string; origin: string | null }[]>("list_trash"),
   restoreFromTrash: (name: string) => invoke<void>("restore_from_trash", { name }),
   deletePermanent: (name: string) => invoke<void>("delete_permanent", { name }),
+  emptyTrash: () => invoke<number>("empty_trash"),
+  listBackups: () =>
+    invoke<{ name: string; created_ms: number; files: number }[]>("list_backups"),
+  restoreBackup: (name: string) => invoke<number>("restore_backup", { name }),
+  saveBase64File: (path: string, data: string) =>
+    invoke<void>("save_base64_file", { path, data }),
+  readFileBase64: (path: string) => invoke<string>("read_file_base64", { path }),
+  copyScansToVault: (sourceDir: string, fileNames: string[], subFolder: string) =>
+    invoke<string>("copy_scans_to_vault", { sourceDir, fileNames, subFolder }),
 };
 
 export function newId(): string {

@@ -106,7 +106,7 @@ export interface Roll {
   location?: string;
   notes?: string;
   dev?: RollDevInfo;
-  lab?: { labName: string; sentDate?: string };
+  lab?: { labName: string; sentDate?: string; cost?: number };
   scanFolder?: string;
   archive?: { binder: string; page: string };
   defaultExposure?: FrameExposure;

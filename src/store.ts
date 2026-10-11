@@ -41,12 +41,16 @@ interface AppState {
   screen: Screen;
   selectedRollId: string | null;
   accent: string;
+  theme: "dark" | "light";
+  importMode: "reference" | "copy";
   paletteOpen: boolean;
   setScreen: (screen: Screen) => void;
   openRoll: (id: string) => void;
   closeRoll: () => void;
   setPaletteOpen: (open: boolean) => void;
   setAccent: (color: string, persist?: boolean) => Promise<void>;
+  setTheme: (theme: "dark" | "light") => Promise<void>;
+  setImportMode: (mode: "reference" | "copy") => Promise<void>;
   reloadData: () => Promise<void>;
   bootstrap: () => Promise<void>;
   pickVault: () => Promise<void>;
@@ -71,7 +75,7 @@ interface AppState {
   updateRoll: (id: string, patch: Partial<Roll>) => Promise<void>;
   deleteRoll: (id: string) => Promise<void>;
   markShot: (id: string) => Promise<void>;
-  setDeveloped: (id: string, dev: RollDevInfo, labName?: string) => Promise<void>;
+  setDeveloped: (id: string, dev: RollDevInfo, lab?: { labName: string; cost?: number }) => Promise<void>;
   importScans: (id: string, folder: string, fileNames: string[]) => Promise<void>;
   updateFrame: (rollId: string, index: number, patch: {
     rating?: number;
@@ -94,6 +98,17 @@ interface AppState {
     rolls: { rollId: string; verdict: string }[];
   }) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
+  updateSession: (id: string, patch: {
+    date?: string;
+    developer?: string;
+    dilution?: string;
+    tempC?: number;
+    time?: string;
+    stockTime?: string;
+    agitation?: string;
+    notes?: string;
+    results?: { rollId: string; verdict: string }[];
+  }) => Promise<void>;
   setChemistry: (next: ChemistryData) => Promise<void>;
   addChemistryItem: (data: Omit<import("./types").ChemistryItem, "id" | "usedRolls">) => Promise<void>;
   updateChemistryItem: (id: string, patch: Partial<import("./types").ChemistryItem>) => Promise<void>;
@@ -142,6 +157,30 @@ function applyAccent(color: string) {
   root.style.setProperty("--accent-dim", `rgba(${r}, ${g}, ${b}, 0.12)`);
 }
 
+async function snapshotData(file: string, data: unknown): Promise<void> {
+  const stamp = Date.now();
+  try {
+    await repo.writeJson(`Snapshots/${file}-${stamp}.json`, data);
+  } catch {
+    return;
+  }
+}
+
+function applyTheme(theme: "dark" | "light", accent: string) {
+  if (theme === "light") {
+    document.documentElement.dataset.theme = "light";
+    if (accent === "#ffb366") {
+      document.documentElement.style.removeProperty("--accent");
+      document.documentElement.style.removeProperty("--accent-dim");
+    } else {
+      applyAccent(accent);
+    }
+  } else {
+    delete document.documentElement.dataset.theme;
+    applyAccent(accent);
+  }
+}
+
 export const useStore = create<AppState>((set, get) => ({
   ready: false,
   vaultPath: null,
@@ -153,6 +192,8 @@ export const useStore = create<AppState>((set, get) => ({
   screen: "dashboard",
   selectedRollId: null,
   accent: "#ffb366",
+  theme: "dark",
+  importMode: "reference",
   paletteOpen: false,
 
   setScreen: (screen) => set({ screen }),
@@ -169,6 +210,27 @@ export const useStore = create<AppState>((set, get) => ({
       repo.readJson<ChemistryData>(CHEMISTRY_FILE),
     ]);
     set({ gear, rolls, sessions, chemistry });
+  },
+
+  setTheme: async (theme) => {
+    applyTheme(theme, get().accent);
+    set({ theme });
+    try {
+      const settings = await load(SETTINGS_STORE, { autoSave: true });
+      await settings.set("theme", theme);
+    } catch {
+      return;
+    }
+  },
+
+  setImportMode: async (mode) => {
+    set({ importMode: mode });
+    try {
+      const settings = await load(SETTINGS_STORE, { autoSave: true });
+      await settings.set("importMode", mode);
+    } catch {
+      return;
+    }
   },
 
   setAccent: async (color, persist = true) => {
@@ -189,9 +251,18 @@ export const useStore = create<AppState>((set, get) => ({
       const settings = await load(SETTINGS_STORE, { autoSave: true });
       const saved = await settings.get<string>(VAULT_KEY);
       const accent = await settings.get<string>("accentColor");
+      const theme = await settings.get<"dark" | "light">("theme");
+      const importMode = await settings.get<"reference" | "copy">("importMode");
+      if (importMode === "copy") {
+        set({ importMode: "copy" });
+      }
       if (accent) {
         applyAccent(accent);
         set({ accent });
+      }
+      if (theme === "light" || theme === "dark") {
+        applyTheme(theme, accent ?? "#ffb366");
+        set({ theme });
       }
       if (saved) {
         const info = await initVault(saved);
@@ -261,6 +332,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   deleteCamera: async (id) => {
     const current = get().gear ?? EMPTY_GEAR;
+    await snapshotData("gear", current);
     await get().saveGear({
       ...current,
       cameras: current.cameras.filter((c) => c.id !== id),
@@ -286,6 +358,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   deleteLens: async (id) => {
     const current = get().gear ?? EMPTY_GEAR;
+    await snapshotData("gear", current);
     await get().saveGear({
       ...current,
       lenses: current.lenses.filter((l) => l.id !== id),
@@ -346,22 +419,28 @@ export const useStore = create<AppState>((set, get) => ({
     });
   },
 
-  setDeveloped: async (id, dev, labName) => {
-    const patch: Partial<Roll> = { status: "developed", dev: labName ? undefined : dev };
-    if (labName) patch.lab = { labName };
+  setDeveloped: async (id, dev, lab) => {
+    const patch: Partial<Roll> = { status: "developed", dev: lab ? undefined : dev };
+    if (lab) patch.lab = lab;
     await get().updateRoll(id, patch);
   },
 
   importScans: async (id, folder, fileNames) => {
     const roll = (get().rolls ?? []).find((r) => r.id === id);
     if (!roll) return;
-    const frames = fileNames.map((fileName, i) => ({
-      index: i + 1,
-      fileName,
-      rating: 0,
-      keeper: false,
-      tags: [] as string[],
-    }));
+    const previous = new Map(roll.frames.map((f) => [f.fileName, f]));
+    const frames = fileNames.map((fileName, i) => {
+      const old = previous.get(fileName);
+      return {
+        index: i + 1,
+        fileName,
+        rating: old?.rating ?? 0,
+        keeper: old?.keeper ?? false,
+        tags: old?.tags ?? ([] as string[]),
+        note: old?.note,
+        exposure: old?.exposure,
+      };
+    });
     await get().updateRoll(id, { scanFolder: folder, frames, status: "scanned" });
   },
 
@@ -439,6 +518,43 @@ export const useStore = create<AppState>((set, get) => ({
     set({ sessions: current.filter((s) => s.id !== id) });
   },
 
+  updateSession: async (id, patch) => {
+    const current = get().sessions ?? [];
+    const session = current.find((s) => s.id === id);
+    if (!session) return;
+    const next: DevSession = {
+      ...session,
+      date: patch.date ?? session.date,
+      developer: patch.developer ?? session.developer,
+      dilution: patch.dilution ?? session.dilution,
+      tempC: patch.tempC ?? session.tempC,
+      time: patch.time ?? session.time,
+      stockTime: patch.stockTime ?? session.stockTime,
+      agitation: patch.agitation ?? session.agitation,
+      notes: patch.notes ?? session.notes,
+      results: patch.results
+        ? patch.results.map((r) => ({ rollId: r.rollId, verdict: r.verdict as DevSession["results"][0]["verdict"] }))
+        : session.results,
+    };
+    await repo.writeJson(sessionPath(id), next);
+    set({ sessions: [next, ...current.filter((s) => s.id !== id)].sort((a, b) => b.date.localeCompare(a.date)) });
+
+    if (session.kind === "self") {
+      for (const rollId of session.rolls) {
+        await get().updateRoll(rollId, {
+          dev: {
+            developer: next.developer,
+            dilution: next.dilution,
+            tempC: next.tempC,
+            time: next.time,
+            agitation: next.agitation,
+            sessionRef: session.id,
+          },
+        });
+      }
+    }
+  },
+
   setChemistry: async (next) => {
     await repo.writeJson(CHEMISTRY_FILE, next);
     set({ chemistry: next });
@@ -462,6 +578,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   deleteChemistryItem: async (id) => {
     const current = get().chemistry ?? EMPTY_CHEMISTRY;
+    await snapshotData("chemistry", current);
     await get().setChemistry({
       ...current,
       chemistry: current.chemistry.filter((c) => c.id !== id),

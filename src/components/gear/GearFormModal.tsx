@@ -18,6 +18,7 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
   const updateLens = useStore((s) => s.updateLens);
 
   const isCamera = mode.startsWith("camera");
+  const cameras = useStore((s) => s.gear?.cameras ?? []);
   const [name, setName] = useState(
     initial ? (isCamera ? (initial as Camera).name : (initial as Lens).designation) : ""
   );
@@ -28,6 +29,9 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
   const [detailB, setDetailB] = useState(initial && !isCamera ? (initial as Lens).mount : "");
   const [serial, setSerial] = useState(initial?.serial ?? "");
   const [condition, setCondition] = useState(initial?.condition ?? "Good");
+  const [attachedTo, setAttachedTo] = useState(
+    initial && !isCamera ? (initial as Lens).attachedToCameraId ?? "" : ""
+  );
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [saving, setSaving] = useState(false);
 
@@ -62,6 +66,7 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
           maxAperture: detailA.trim(),
           serial: serial.trim() || undefined,
           condition,
+          attachedToCameraId: attachedTo || undefined,
           notes: notes.trim() || undefined,
         };
         if (mode === "lens-add") await addLens(payload);
@@ -117,6 +122,17 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
             ))}
           </select>
         </label>
+        {!isCamera && (
+          <label className="form-field">
+            <span>Attached to camera</span>
+            <select value={attachedTo} onChange={(e) => setAttachedTo(e.target.value)}>
+              <option value="">— body only —</option>
+              {cameras.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="form-field span-2">
           <span>Notes (optional)</span>
           <input value={notes} onChange={(e) => setNotes(e.target.value)} />

@@ -106,16 +106,17 @@ export default function GearScreen() {
           <div className="table-card">
             <table>
               <thead>
-              <tr><th>Lens</th></tr>
+                <tr><th>Lens</th><th>Mount</th><th>Max aperture</th><th>Attached to</th><th>Serial</th><th>Condition</th><th></th></tr>
               </thead>
               <tbody>
-              {gear.lenses.map((lens) => (
-                <tr key={lens.id}>
-                  <td><b>{lens.designation}</b>{lens.notes ? ` — ${lens.notes}` : ""}</td>
-                  <td>{lens.mount || "—"}</td>
-                  <td>{lens.maxAperture || "—"}</td>
-                  <td>{lens.serial ?? "—"}</td>
-                  <td><span className={`badge ${conditionBadge(lens.condition)}`}>{lens.condition}</span></td>
+                {gear.lenses.map((lens) => (
+                  <tr key={lens.id}>
+                    <td><b>{lens.designation}</b>{lens.notes ? ` — ${lens.notes}` : ""}</td>
+                    <td>{lens.mount || "—"}</td>
+                    <td>{lens.maxAperture || "—"}</td>
+                    <td>{gear.cameras.find((c) => c.id === lens.attachedToCameraId)?.name ?? "—"}</td>
+                    <td>{lens.serial ?? "—"}</td>
+                    <td><span className={`badge ${conditionBadge(lens.condition)}`}>{lens.condition}</span></td>
                   <td>
                     <span className="row-actions">
                       <button className="btn" onClick={() => setModal({ kind: "lens-edit", lens })}>Edit</button>

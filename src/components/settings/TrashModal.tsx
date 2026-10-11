@@ -47,8 +47,26 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
     }
   };
 
+  const emptyAll = async () => {
+    if (!items || items.length === 0) return;
+    if (!window.confirm(`Permanently delete all ${items.length} item${items.length === 1 ? "" : "s"} in the Trash? This cannot be undone.`)) return;
+    try {
+      const count = await repo.emptyTrash();
+      await refresh();
+      onChanged?.();
+      window.alert(`Deleted ${count} item${count === 1 ? "" : "s"}.`);
+    } catch (error) {
+      window.alert(`Empty Trash failed: ${error}`);
+    }
+  };
+
   return (
     <Modal title="Trash" onClose={onClose}>
+      {items !== null && items.length > 0 && (
+        <div className="modal-foot" style={{ marginTop: 0, marginBottom: 12, justifyContent: "flex-start" }}>
+          <button className="btn" onClick={() => void emptyAll()}>Delete all ({items.length})</button>
+        </div>
+      )}
       {items === null ? (
         <div className="meta">Loading…</div>
       ) : items.length === 0 ? (

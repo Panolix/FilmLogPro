@@ -4,6 +4,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Modal from "../Modal";
 import TrashModal from "./TrashModal";
+import BackupsModal from "./BackupsModal";
 import { ACCENTS, useStore } from "../../store";
 import { repo } from "../../repo";
 import { stockLabel } from "../../stocks";
@@ -56,9 +57,14 @@ export default function SettingsScreen() {
   const sessions = useStore((s) => s.sessions);
   const accent = useStore((s) => s.accent);
   const setAccent = useStore((s) => s.setAccent);
+  const theme = useStore((s) => s.theme);
+  const setTheme = useStore((s) => s.setTheme);
+  const importMode = useStore((s) => s.importMode);
+  const setImportMode = useStore((s) => s.setImportMode);
   const backupVault = useStore((s) => s.backupVault);
   const [busy, setBusy] = useState<string | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [backupsOpen, setBackupsOpen] = useState(false);
 
   const frames = (rolls ?? []).flatMap((r) => r.frames).length;
 
@@ -126,7 +132,7 @@ export default function SettingsScreen() {
       <div className="topbar">
         <div>
           <h1>Settings</h1>
-          <div className="sub">FilmLogPro 0.1.0 · all data stays in your vault</div>
+          <div className="sub">FilmLogPro 0.2.0 · all data stays in your vault</div>
         </div>
       </div>
 
@@ -153,6 +159,7 @@ export default function SettingsScreen() {
                 <div className="desc">Copies every vault JSON file into .filmlogpro\backups\ — scans are never copied.</div>
               </div>
               <div className="control">
+                <button className="btn" onClick={() => setBackupsOpen(true)}>Backups…</button>
                 <button className="btn primary" onClick={() => void backupNow()} disabled={busy === "backup"}>
                   {busy === "backup" ? "Backing up…" : "Back up now"}
                 </button>
@@ -183,9 +190,14 @@ export default function SettingsScreen() {
             <div className="set-row">
               <div className="info">
                 <h4>Theme</h4>
-                <div className="desc">Dark is the native FilmLogPro look.</div>
+                <div className="desc">The filmstrip stays dark in light mode — like a contact sheet on paper.</div>
               </div>
-              <div className="control"><div className="seg"><span className="on">Dark</span><span title="Planned">Light</span></div></div>
+              <div className="control">
+                <div className="seg">
+                  <span className={theme === "dark" ? "on" : ""} onClick={() => void setTheme("dark")}>Dark</span>
+                  <span className={theme === "light" ? "on" : ""} onClick={() => void setTheme("light")}>Light</span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -197,8 +209,28 @@ export default function SettingsScreen() {
                 <div className="desc">How scans on disk relate to your vault.</div>
               </div>
               <div className="control radio-col" style={{ minWidth: 260 }}>
-                <div className="radio on"><i /><div><div className="t">Reference in place</div><div className="d">Link to your existing scan folders — nothing is copied or moved</div></div></div>
-                <div className="radio" title="Planned"><i /><div><div className="t">Copy into vault</div><div className="d">Planned — duplicates scans into Vault\Scans on import</div></div></div>
+                <div
+                  className={`radio${importMode === "reference" ? " on" : ""}`}
+                  onClick={() => void setImportMode("reference")}
+                  role="button"
+                >
+                  <i />
+                  <div>
+                    <div className="t">Reference in place</div>
+                    <div className="d">Link to your existing scan folders — nothing is copied or moved. Light vault.</div>
+                  </div>
+                </div>
+                <div
+                  className={`radio${importMode === "copy" ? " on" : ""}`}
+                  onClick={() => void setImportMode("copy")}
+                  role="button"
+                >
+                  <i />
+                  <div>
+                    <div className="t">Copy into vault</div>
+                    <div className="d">Duplicates scans into Vault\Scans\roll-XXX\ on import — self-contained vault, larger backups.</div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -237,7 +269,7 @@ export default function SettingsScreen() {
           <div className="panel">
             <h2>About</h2>
             <div className="kv">
-              <span className="k">Version</span><span>0.1.0</span>
+              <span className="k">Version</span><span>0.2.0</span>
               <span className="k">License</span><span>CC BY-NC 4.0 · © 2026 Panagiotis Smponias</span>
               <span className="k">Data</span><span>Local-first JSON vault — no accounts, no cloud</span>
             </div>
@@ -246,6 +278,7 @@ export default function SettingsScreen() {
       </div>
 
       {trashOpen && <TrashModal onClose={() => setTrashOpen(false)} />}
+      {backupsOpen && <BackupsModal onClose={() => setBackupsOpen(false)} />}
     </>
   );
 }

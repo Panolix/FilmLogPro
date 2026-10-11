@@ -218,11 +218,136 @@ function buildCalibration(sessions: DevSession[], rollStock: (id: string) => str
   return [...map.values()].sort((a, b) => b.sessions - a.sessions);
 }
 
+function SessionEditModal({ session, onClose }: { session: DevSession; onClose: () => void }) {
+  const rolls = useStore((s) => s.rolls);
+  const updateSession = useStore((s) => s.updateSession);
+
+  const [date, setDate] = useState(session.date);
+  const [developer, setDeveloper] = useState(session.developer);
+  const [dilution, setDilution] = useState(session.dilution ?? "");
+  const [tempC, setTempC] = useState(session.tempC != null ? String(session.tempC) : "");
+  const [time, setTime] = useState(session.time ?? "");
+  const [stockTime, setStockTime] = useState(session.stockTime ?? "");
+  const [agitation, setAgitation] = useState(session.agitation ?? "");
+  const [notes, setNotes] = useState(session.notes ?? "");
+  const [verdicts, setVerdicts] = useState<Record<string, string>>(
+    Object.fromEntries(session.results.map((r) => [r.rollId, r.verdict]))
+  );
+  const [saving, setSaving] = useState(false);
+
+  const rollLabel = (id: string): string => {
+    const roll = (rolls ?? []).find((r) => r.id === id);
+    return roll ? `#${String(roll.number).padStart(3, "0")} ${stockById(roll.stockRef).name}` : id.slice(0, 6);
+  };
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      await updateSession(session.id, {
+        date,
+        developer: session.kind === "lab" ? "Lab" : developer.trim(),
+        dilution: dilution.trim() || undefined,
+        tempC: tempC ? Number(tempC) : undefined,
+        time: time.trim() || undefined,
+        stockTime: stockTime.trim() || undefined,
+        agitation: agitation.trim() || undefined,
+        notes: notes.trim() || undefined,
+        results: session.rolls.map((rollId) => ({ rollId, verdict: verdicts[rollId] ?? "spot-on" })),
+      });
+      onClose();
+    } catch (error) {
+      window.alert(`Failed to save session: ${error}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title="Edit development session" onClose={onClose}>
+      <div className="form-grid">
+        <label className="form-field">
+          <span>Date</span>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        {session.kind === "self" ? (
+          <>
+            <label className="form-field">
+              <span>Developer</span>
+              <input list="dev-list-edit" value={developer} onChange={(e) => setDeveloper(e.target.value)} />
+              <datalist id="dev-list-edit">
+                {BW_DEVELOPERS.map((d) => (
+                  <option key={d} value={d} />
+                ))}
+              </datalist>
+            </label>
+            <label className="form-field">
+              <span>Dilution</span>
+              <input value={dilution} onChange={(e) => setDilution(e.target.value)} />
+            </label>
+            <label className="form-field">
+              <span>Temperature °C</span>
+              <input type="number" value={tempC} onChange={(e) => setTempC(e.target.value)} />
+            </label>
+            <label className="form-field">
+              <span>My time (mm:ss)</span>
+              <input value={time} onChange={(e) => setTime(e.target.value)} />
+            </label>
+            <label className="form-field">
+              <span>Stock time (mm:ss)</span>
+              <input value={stockTime} onChange={(e) => setStockTime(e.target.value)} />
+            </label>
+            <label className="form-field">
+              <span>Agitation</span>
+              <input value={agitation} onChange={(e) => setAgitation(e.target.value)} />
+            </label>
+            <label className="form-field span-2">
+              <span>Notes</span>
+              <input value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </label>
+          </>
+        ) : (
+          <label className="form-field span-2">
+            <span>Notes</span>
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </label>
+        )}
+      </div>
+
+      <div className="section-head" style={{ marginTop: 16 }}>
+        <h2>Verdicts</h2>
+      </div>
+      <div className="session-rolls">
+        {session.rolls.map((rollId) => (
+          <div className="session-roll on" key={rollId}>
+            <span className="film-chip">{rollLabel(rollId)}</span>
+            <select
+              value={verdicts[rollId] ?? "spot-on"}
+              onChange={(e) => setVerdicts((prev) => ({ ...prev, [rollId]: e.target.value }))}
+            >
+              {VERDICTS.map((v) => (
+                <option key={v} value={v}>{v}</option>
+              ))}
+            </select>
+          </div>
+        ))}
+      </div>
+
+      <div className="modal-foot">
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={() => void submit()} disabled={saving}>
+          {saving ? "Saving…" : "Save changes"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export default function DevLogScreen() {
   const sessions = useStore((s) => s.sessions);
   const rolls = useStore((s) => s.rolls);
   const deleteSession = useStore((s) => s.deleteSession);
   const [showNew, setShowNew] = useState(false);
+  const [editing, setEditing] = useState<DevSession | null>(null);
 
   const rollStock = (id: string): string => {
     const roll = (rolls ?? []).find((r) => r.id === id);
@@ -346,6 +471,7 @@ export default function DevLogScreen() {
                 {session.results.map((r) => (
                   <span key={r.rollId} className={`res ${VERDICT_CLASS[r.verdict] ?? "res-flat"}`}>{r.verdict}</span>
                 ))}
+                <button className="btn" onClick={() => setEditing(session)}>Edit</button>
                 <button
                   className="btn ghost"
                   onClick={() => {
@@ -361,6 +487,7 @@ export default function DevLogScreen() {
       </section>
 
       {showNew && <SessionFormModal onClose={() => setShowNew(false)} />}
+      {editing && <SessionEditModal session={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }

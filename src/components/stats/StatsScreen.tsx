@@ -102,6 +102,7 @@ export default function StatsScreen() {
     for (const roll of rolls ?? []) {
       filmSpend += filmPrices.get(roll.stockRef) ?? 0;
       if (roll.dev?.developer) devSpend += devPrices.get(roll.dev.developer) ?? 0;
+      if (roll.lab?.cost) devSpend += roll.lab.cost;
     }
     const keepers = (rolls ?? []).flatMap((r) => r.frames).filter((f) => f.keeper).length;
     const total = filmSpend + devSpend;

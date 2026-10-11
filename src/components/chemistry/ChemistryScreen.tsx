@@ -2,7 +2,7 @@ import { useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { STOCKS, stockLabel } from "../../stocks";
-import type { ChemistryItem, ChemistryKind } from "../../types";
+import type { ChemistryData, ChemistryItem, ChemistryKind } from "../../types";
 
 const KINDS: { value: ChemistryKind; label: string }[] = [
   { value: "bw-dev", label: "B&W developer" },
@@ -162,6 +162,143 @@ function AddStockModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+function EditChemistryModal({ item, onClose }: { item: ChemistryItem; onClose: () => void }) {
+  const updateChemistryItem = useStore((s) => s.updateChemistryItem);
+  const [name, setName] = useState(item.name);
+  const [kind, setKind] = useState<ChemistryKind>(item.kind);
+  const [mixedDate, setMixedDate] = useState(item.mixedDate ?? "");
+  const [dilution, setDilution] = useState(item.dilution ?? "");
+  const [capacity, setCapacity] = useState(item.capacityRolls != null ? String(item.capacityRolls) : "");
+  const [price, setPrice] = useState(item.pricePerRoll != null ? String(item.pricePerRoll) : "");
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      await updateChemistryItem(item.id, {
+        name: name.trim(),
+        kind,
+        mixedDate: mixedDate || undefined,
+        dilution: dilution.trim() || undefined,
+        capacityRolls: capacity ? Number(capacity) : undefined,
+        pricePerRoll: price ? Number(price) : undefined,
+      });
+      onClose();
+    } catch (error) {
+      window.alert(`Failed: ${error}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title="Edit chemistry" onClose={onClose}>
+      <div className="form-grid">
+        <label className="form-field span-2">
+          <span>Name (must match Dev log developer for auto-counting)</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>Type</span>
+          <select value={kind} onChange={(e) => setKind(e.target.value as ChemistryKind)}>
+            {KINDS.map((k) => (
+              <option key={k.value} value={k.value}>{k.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Mixed / opened</span>
+          <input type="date" value={mixedDate} onChange={(e) => setMixedDate(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>Dilution</span>
+          <input value={dilution} onChange={(e) => setDilution(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>Capacity (rolls)</span>
+          <input type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>Cost per roll (€, optional)</span>
+          <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+        </label>
+      </div>
+      <div className="modal-foot">
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={() => void submit()} disabled={saving || !name.trim()}>
+          {saving ? "Saving…" : "Save changes"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function EditStockModal({
+  entry,
+  onClose,
+}: {
+  entry: { stockRef: string; rollsLeft: number; expiry?: string; storage: "freezer" | "fridge" | "shelf"; pricePerRoll?: number };
+  onClose: () => void;
+}) {
+  const updateFilmStockEntry = useStore((s) => s.updateFilmStockEntry);
+  const [rollsLeft, setRollsLeft] = useState(String(entry.rollsLeft));
+  const [expiry, setExpiry] = useState(entry.expiry ?? "");
+  const [storage, setStorage] = useState<"freezer" | "fridge" | "shelf">(entry.storage);
+  const [price, setPrice] = useState(entry.pricePerRoll != null ? String(entry.pricePerRoll) : "");
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      await updateFilmStockEntry(entry.stockRef, {
+        rollsLeft: Number(rollsLeft) || 0,
+        expiry: expiry || undefined,
+        storage,
+        pricePerRoll: price ? Number(price) : undefined,
+      });
+      onClose();
+    } catch (error) {
+      window.alert(`Failed: ${error}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title={`Edit stock — ${stockLabel(entry.stockRef)}`} onClose={onClose}>
+      <div className="form-grid">
+        <label className="form-field">
+          <span>Rolls left</span>
+          <input type="number" value={rollsLeft} onChange={(e) => setRollsLeft(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>Expiry</span>
+          <input value={expiry} onChange={(e) => setExpiry(e.target.value)} placeholder="04/2028" />
+        </label>
+        <label className="form-field">
+          <span>Storage</span>
+          <select value={storage} onChange={(e) => setStorage(e.target.value as "freezer" | "fridge" | "shelf")}>
+            <option value="freezer">Freezer</option>
+            <option value="fridge">Fridge</option>
+            <option value="shelf">Shelf</option>
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Price per roll (€, optional)</span>
+          <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+        </label>
+      </div>
+      <div className="modal-foot">
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={() => void submit()} disabled={saving}>
+          {saving ? "Saving…" : "Save changes"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export default function ChemistryScreen() {
   const chemistry = useStore((s) => s.chemistry);
   const updateFilmStockEntry = useStore((s) => s.updateFilmStockEntry);
@@ -174,6 +311,8 @@ export default function ChemistryScreen() {
 
   const [showChem, setShowChem] = useState(false);
   const [showStock, setShowStock] = useState(false);
+  const [editChem, setEditChem] = useState<ChemistryItem | null>(null);
+  const [editStock, setEditStock] = useState<ChemistryData["filmStock"][number] | null>(null);
   const [shoppingInput, setShoppingInput] = useState("");
 
   if (!chemistry) {
@@ -259,7 +398,10 @@ export default function ChemistryScreen() {
                       <td>{entry.storage}</td>
                       <td><span className={`res ${status.cls}`}>{status.label}</span></td>
                       <td>
-                        <button className="btn ghost" onClick={() => void deleteFilmStockEntry(entry.stockRef)}>Remove</button>
+                        <span className="row-actions">
+                          <button className="btn" onClick={() => setEditStock(entry)}>Edit</button>
+                          <button className="btn ghost" onClick={() => void deleteFilmStockEntry(entry.stockRef)}>Remove</button>
+                        </span>
                       </td>
                     </tr>
                   );
@@ -309,6 +451,7 @@ export default function ChemistryScreen() {
                   <div className="btn-row" style={{ marginTop: 12 }}>
                     <button className="btn" onClick={() => void updateChemistryItem(item.id, { usedRolls: Math.max(0, item.usedRolls - 1) })}>−1</button>
                     <button className="btn" onClick={() => void updateChemistryItem(item.id, { usedRolls: item.usedRolls + 1 })}>+1</button>
+                    <button className="btn" onClick={() => setEditChem(item)}>Edit</button>
                     <button className="btn ghost" onClick={() => void deleteChemistryItem(item.id)}>Remove</button>
                   </div>
                 </div>
@@ -372,6 +515,8 @@ export default function ChemistryScreen() {
 
       {showChem && <AddChemistryModal onClose={() => setShowChem(false)} />}
       {showStock && <AddStockModal onClose={() => setShowStock(false)} />}
+      {editChem && <EditChemistryModal item={editChem} onClose={() => setEditChem(null)} />}
+      {editStock && <EditStockModal entry={editStock} onClose={() => setEditStock(null)} />}
     </>
   );
 }
