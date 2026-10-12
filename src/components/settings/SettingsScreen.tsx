@@ -248,8 +248,7 @@ export default function SettingsScreen() {
                 <h4>{t("Vault location")}</h4>
                 <div className="desc">{vaultInfo?.path}</div>
                 <div className="desc">
-                  {(rolls ?? []).length} rolls · {frames} frames · {gear?.cameras.length ?? 0} cameras ·{" "}
-                  {sessions?.length ?? 0} dev sessions
+                  {(rolls ?? []).length} {t("rolls")} · {frames} {t("frames")} · {gear?.cameras.length ?? 0} {t("Cameras")} · {sessions?.length ?? 0} {t("Dev sessions")}
                 </div>
               </div>
               <div className="control">

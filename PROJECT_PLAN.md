@@ -1,7 +1,7 @@
 # FilmLogPro — Project Plan & Savelog
 
 > Living document. Updated at every step. Sections: Vision / Architecture / Data model / Phases / Status log.
-> Last updated: 2026-10-10 (v0.1.0 feature-complete: trash/restore, exposure defaults, release notes draft)
+> Last updated: 2026-10-11 (Phase 17 complete — v0.4.0: geometry, i18n infra, bundle import; DeepL fill pending user key)
 
 ---
 
