@@ -209,6 +209,24 @@ Rules (carried over from TeacherPro experience):
     installers rebuilt with TIFF support
   - Verified: `npm run build` green · `cargo test` 9/9 green
 
+- [x] **Phase 17 — v0.4: frame geometry, roll notes, bundle import, i18n** ← *done*
+  - [x] Roll notes (edit modal + display on roll detail)
+  - [x] Frame geometry (rotate 90° steps, horizontal mirror, crop rect drawn in the lightbox) —
+    non-destructive, stored per frame, applied by the Rust thumbnail pipeline everywhere
+    (filmstrip/panel/lightbox/palette/PDF), cache-keyed per geometry
+  - [x] "Save corrected copy" — bakes rotation/mirror/crop into a full-resolution
+    `<scan>-corrected.jpg` next to the original (original never modified)
+  - [x] Bundle import — Settings → Data → Import… restores an exported JSON bundle with
+    automatic pre-import backup (replaces rolls/sessions/gear/chemistry)
+  - [x] 21 more built-in film stocks (37 total: Kentmere, Fomapan, Rollei, Lomography, Cinestill 50D, Vision3, Pro 400H, …)
+  - [x] Stats extras: push/pull distribution + exposure-index distribution panels
+  - [x] i18n: English/Deutsch language switch in Settings, persisted; t() wrapper with
+    English-source-string dictionary; ALL screens wrapped (210 strings)
+  - [x] scripts/deepl-translator.js — DeepL fills missing German entries at dev time
+    (key via .deepl-key gitignored file or DEEPL_KEY env; runtime stays 100% offline hardcoded)
+  - [ ] Run the DeepL fill once the user provides the key (111 strings currently fall back to English)
+  - Verified: `npm run build` green · `cargo test` 10/10 green
+
 - [x] **Phase 12 — user-reported round 1** ← *done*
   - [x] Working light mode: token override block + filmstrip stays dark in light mode
     (contact-sheet-on-paper look); accent contrast handled (default amber swaps to a darker
