@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
+
 interface ModalProps {
   title: string;
   onClose: () => void;

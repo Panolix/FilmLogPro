@@ -10,6 +10,7 @@ import {
   IconStats,
 } from "./icons";
 import { useStore } from "../store";
+import { useT } from "../i18n";
 
 interface NavItem {
   id: Screen;
@@ -19,6 +20,7 @@ interface NavItem {
 }
 
 export default function Sidebar() {
+  const t = useT();
   const screen = useStore((s) => s.screen);
   const setScreen = useStore((s) => s.setScreen);
   const vaultInfo = useStore((s) => s.vaultInfo);
@@ -29,15 +31,15 @@ export default function Sidebar() {
   const gearCount = gear ? gear.cameras.length + gear.lenses.length : undefined;
 
   const main: NavItem[] = [
-    { id: "dashboard", label: "Dashboard", icon: <IconDashboard /> },
-    { id: "rolls", label: "Rolls", icon: <IconRolls />, count: rolls?.length },
-    { id: "gear", label: "Gear", icon: <IconGear />, count: gearCount },
-    { id: "stats", label: "Stats", icon: <IconStats /> },
+    { id: "dashboard", label: t("Dashboard"), icon: <IconDashboard /> },
+    { id: "rolls", label: t("Rolls"), icon: <IconRolls />, count: rolls?.length },
+    { id: "gear", label: t("Gear"), icon: <IconGear />, count: gearCount },
+    { id: "stats", label: t("Stats"), icon: <IconStats /> },
   ];
 
   const workflow: NavItem[] = [
-    { id: "devlog", label: "Dev log", icon: <IconDevLog />, count: sessions?.length },
-    { id: "chemistry", label: "Chemistry", icon: <IconChemistry /> },
+    { id: "devlog", label: t("Dev log"), icon: <IconDevLog />, count: sessions?.length },
+    { id: "chemistry", label: t("Chemistry"), icon: <IconChemistry /> },
   ];
 
   const renderItems = (items: NavItem[]) =>
@@ -61,7 +63,7 @@ export default function Sidebar() {
         </div>
         <div>
           <strong>FilmLogPro</strong>
-          <small>Analog logbook</small>
+          <small>{t("Analog logbook")}</small>
         </div>
       </div>
       <nav>
@@ -75,7 +77,7 @@ export default function Sidebar() {
           onClick={() => setScreen("settings")}
         >
           <IconSettings />
-          <span>Settings</span>
+          <span>{t("Settings")}</span>
         </button>
       </nav>
       <div className="vault">

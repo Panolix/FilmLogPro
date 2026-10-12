@@ -1,10 +1,12 @@
 import { useMemo } from "react";
 import { useStore } from "../../store";
 import { stockById, stockLabel } from "../../stocks";
+import { useT } from "../../i18n";
 
 const DONUT_COLORS = ["#ffb366", "#6a9bd8", "#4caf50", "#a78bda", "#e07a5f", "#8fa8c9"];
 
 export default function StatsScreen() {
+  const t = useT();
   const rolls = useStore((s) => s.rolls);
   const gear = useStore((s) => s.gear);
   const chemistry = useStore((s) => s.chemistry);
@@ -122,36 +124,36 @@ export default function StatsScreen() {
     <>
       <div className="topbar">
         <div>
-          <h1>Stats</h1>
+          <h1>{t("Stats")}</h1>
           <div className="sub">Derived from your vault — nothing entered twice</div>
         </div>
       </div>
 
       <div className="stat-row">
         <div className="stat-card">
-          <div className="label">Total rolls</div>
+          <div className="label">{t("Total rolls")}</div>
           <div className="value">{stats.total}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Frames logged</div>
+          <div className="label">{t("Frames logged")}</div>
           <div className="value">{stats.frames}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Keeper rate</div>
+          <div className="label">{t("Keeper rate")}</div>
           <div className="value">{stats.keeperRate != null ? `${stats.keeperRate}%` : "—"}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Avg rating</div>
+          <div className="label">{t("Avg rating")}</div>
           <div className="value">{stats.avgRating != null ? stats.avgRating.toFixed(1) : "—"}</div>
-          <div className="note">of 5 stars</div>
+          <div className="note">{t("of 5 stars")}</div>
         </div>
       </div>
 
       <div className="two-col">
         <div className="panel">
-          <h2>Rolls by film stock</h2>
+          <h2>{t("Rolls by film stock")}</h2>
           {stats.stockRows.length === 0 ? (
-            <div className="meta">No rolls yet.</div>
+            <div className="meta">{t("No rolls yet.")}</div>
           ) : (
             stats.stockRows.map((row) => (
               <div className="hbar" key={row.id}>
@@ -171,13 +173,13 @@ export default function StatsScreen() {
         </div>
 
         <div className="panel">
-          <h2>Camera usage</h2>
+          <h2>{t("Camera usage")}</h2>
           {stats.cameraRows.length === 0 ? (
             <div className="meta">No rolls assigned to cameras yet.</div>
           ) : (
             <div className="donut-wrap">
               <div className="donut" style={{ background: `conic-gradient(${stats.donutGradient})` }}>
-                <div className="center"><b>{stats.total}</b>rolls</div>
+                <div className="center"><b>{stats.total}</b>{t("rolls")}</div>
               </div>
               <div className="legend">
                 {stats.cameraRows.map((c) => (
@@ -186,7 +188,7 @@ export default function StatsScreen() {
               </div>
             </div>
           )}
-          <h2 style={{ marginTop: 20 }}>Keeper rate by camera</h2>
+          <h2 style={{ marginTop: 20 }}>{t("Keeper rate by camera")}</h2>
           {stats.keeperByCamera.length === 0 ? (
             <div className="meta">—</div>
           ) : (
@@ -204,31 +206,31 @@ export default function StatsScreen() {
       </div>
 
       <div className="panel" style={{ marginTop: 14 }}>
-        <h2>Costs (estimated from prices set in Chemistry)</h2>
+        <h2>{t("Costs (estimated from prices set in Chemistry)")}</h2>
         <div className="stat-row" style={{ marginBottom: 0 }}>
           <div className="stat-card">
-            <div className="label">Film spend</div>
+            <div className="label">{t("Film spend")}</div>
             <div className="value">€{costs.filmSpend.toFixed(2)}</div>
           </div>
           <div className="stat-card">
-            <div className="label">Development spend</div>
+            <div className="label">{t("Development spend")}</div>
             <div className="value">€{costs.devSpend.toFixed(2)}</div>
-            <div className="note">self-dev chemistry; lab prices come later</div>
+            <div className="note">{t("self-dev chemistry; lab prices come later")}</div>
           </div>
           <div className="stat-card">
-            <div className="label">Total</div>
+            <div className="label">{t("Total")}</div>
             <div className="value">€{costs.total.toFixed(2)}</div>
           </div>
           <div className="stat-card">
-            <div className="label">Cost per keeper</div>
+            <div className="label">{t("Cost per keeper")}</div>
             <div className="value">{costs.perKeeper != null ? `€${costs.perKeeper.toFixed(2)}` : "—"}</div>
-            <div className="note">total ÷ flagged keepers</div>
+            <div className="note">{t("total ÷ flagged keepers")}</div>
           </div>
         </div>
       </div>
 
       <div className="panel" style={{ marginTop: 14 }}>
-        <h2>Rolls per month — last 12 months</h2>
+        <h2>{t("Rolls per month — last 12 months")}</h2>
         <div className="vbars">
           {stats.months.map((m) => (
             <div className="vbar" key={m.key}>

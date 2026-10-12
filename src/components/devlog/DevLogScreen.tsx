@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { BW_DEVELOPERS, stockById } from "../../stocks";
+import { useT } from "../../i18n";
 import type { DevSession } from "../../types";
 
 const VERDICTS = ["spot-on", "dense", "thin", "lab-ok"] as const;
@@ -343,6 +344,7 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
 }
 
 export default function DevLogScreen() {
+  const t = useT();
   const sessions = useStore((s) => s.sessions);
   const rolls = useStore((s) => s.rolls);
   const deleteSession = useStore((s) => s.deleteSession);
@@ -374,38 +376,38 @@ export default function DevLogScreen() {
     <>
       <div className="topbar">
         <div>
-          <h1>Dev log</h1>
+          <h1>{t("Dev log")}</h1>
           <div className="sub">
-            {sessions?.length ?? 0} sessions · {selfRolls} rolls self-developed · {labRolls} at the lab
+            {sessions?.length ?? 0} {t("Dev sessions")} · {selfRolls} {t("rolls self-developed")} · {labRolls} {t("at the lab")}
           </div>
         </div>
         <div className="actions">
-          <button className="btn primary" onClick={() => setShowNew(true)}>+ New session</button>
+          <button className="btn primary" onClick={() => setShowNew(true)}>{t("+ New session")}</button>
         </div>
       </div>
 
       <div className="stat-row">
         <div className="stat-card">
-          <div className="label">Sessions</div>
+          <div className="label">{t("Sessions")}</div>
           <div className="value">{sessions?.length ?? 0}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Self-developed rolls</div>
+          <div className="label">{t("Self-developed rolls")}</div>
           <div className="value">{selfRolls}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Lab rolls</div>
+          <div className="label">{t("Lab rolls")}</div>
           <div className="value">{labRolls}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Combos adjusted</div>
+          <div className="label">{t("Combos adjusted")}</div>
           <div className="value">{adjusted}</div>
           <div className="note">my time differs from stock by &gt; 5%</div>
         </div>
       </div>
 
       <section>
-        <div className="section-head"><h2>Your adjusted times — calibration</h2></div>
+        <div className="section-head"><h2>{t("Your adjusted times — calibration")}</h2></div>
         {calibration.length === 0 ? (
           <div className="panel empty-state">
             Log sessions with a stock time and your time — calibration builds itself from your verdicts.
@@ -414,7 +416,7 @@ export default function DevLogScreen() {
           <div className="table-card">
             <table>
               <thead>
-                <tr><th>Film · Developer</th><th>Stock time</th><th>My time</th><th>Δ</th><th>Sessions</th><th>Latest result</th></tr>
+                <tr><th>{t("Film · Developer")}</th><th>{t("Stock time")}</th><th>{t("My time")}</th><th>Δ</th><th>{t("Sessions")}</th><th>{t("Latest result")}</th></tr>
               </thead>
               <tbody>
                 {calibration.map((row) => {
@@ -454,7 +456,7 @@ export default function DevLogScreen() {
       <section>
         <div className="section-head"><h2>Sessions</h2></div>
         {(sessions ?? []).length === 0 ? (
-          <div className="panel empty-state">No sessions logged yet.</div>
+          <div className="panel empty-state">{t("No sessions logged yet.")}</div>
         ) : (
           <div className="row-list">
             {(sessions ?? []).map((session) => (
@@ -471,7 +473,7 @@ export default function DevLogScreen() {
                 {session.results.map((r) => (
                   <span key={r.rollId} className={`res ${VERDICT_CLASS[r.verdict] ?? "res-flat"}`}>{r.verdict}</span>
                 ))}
-                <button className="btn" onClick={() => setEditing(session)}>Edit</button>
+                <button className="btn" onClick={() => setEditing(session)}>{t("Edit")}</button>
                 <button
                   className="btn ghost"
                   onClick={() => {

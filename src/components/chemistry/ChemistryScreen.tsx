@@ -2,6 +2,7 @@ import { useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { STOCKS, stockLabel } from "../../stocks";
+import { useT } from "../../i18n";
 import type { ChemistryData, ChemistryItem, ChemistryKind } from "../../types";
 
 const KINDS: { value: ChemistryKind; label: string }[] = [
@@ -21,6 +22,7 @@ function capacityStatus(item: ChemistryItem): { label: string; cls: string } | n
 }
 
 function AddChemistryModal({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const addChemistryItem = useStore((s) => s.addChemistryItem);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ChemistryKind>("bw-dev");
@@ -86,7 +88,7 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving || !name.trim()}>
-          {saving ? "Saving…" : "Add"}
+          {saving ? t("Saving…") : t("Add")}
         </button>
       </div>
     </Modal>
@@ -94,6 +96,7 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
 }
 
 function AddStockModal({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const addFilmStockEntry = useStore((s) => s.addFilmStockEntry);
   const [stockRef, setStockRef] = useState(STOCKS[0].id);
   const [rollsLeft, setRollsLeft] = useState("1");
@@ -155,7 +158,7 @@ function AddStockModal({ onClose }: { onClose: () => void }) {
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
-          {saving ? "Saving…" : "Add"}
+          {saving ? t("Saving…") : t("Add")}
         </button>
       </div>
     </Modal>
@@ -163,6 +166,7 @@ function AddStockModal({ onClose }: { onClose: () => void }) {
 }
 
 function EditChemistryModal({ item, onClose }: { item: ChemistryItem; onClose: () => void }) {
+  const t = useT();
   const updateChemistryItem = useStore((s) => s.updateChemistryItem);
   const [name, setName] = useState(item.name);
   const [kind, setKind] = useState<ChemistryKind>(item.kind);
@@ -227,7 +231,7 @@ function EditChemistryModal({ item, onClose }: { item: ChemistryItem; onClose: (
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving || !name.trim()}>
-          {saving ? "Saving…" : "Save changes"}
+          {saving ? t("Saving…") : t("Save changes")}
         </button>
       </div>
     </Modal>
@@ -242,6 +246,7 @@ function EditStockModal({
   onClose: () => void;
 }) {
   const updateFilmStockEntry = useStore((s) => s.updateFilmStockEntry);
+  const t = useT();
   const [rollsLeft, setRollsLeft] = useState(String(entry.rollsLeft));
   const [expiry, setExpiry] = useState(entry.expiry ?? "");
   const [storage, setStorage] = useState<"freezer" | "fridge" | "shelf">(entry.storage);
@@ -292,7 +297,7 @@ function EditStockModal({
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
-          {saving ? "Saving…" : "Save changes"}
+          {saving ? t("Saving…") : t("Save changes")}
         </button>
       </div>
     </Modal>
@@ -300,6 +305,7 @@ function EditStockModal({
 }
 
 export default function ChemistryScreen() {
+  const t = useT();
   const chemistry = useStore((s) => s.chemistry);
   const updateFilmStockEntry = useStore((s) => s.updateFilmStockEntry);
   const deleteFilmStockEntry = useStore((s) => s.deleteFilmStockEntry);
@@ -327,30 +333,30 @@ export default function ChemistryScreen() {
     <>
       <div className="topbar">
         <div>
-          <h1>Chemistry &amp; film stock</h1>
-          <div className="sub">Freezer, fridge and the darkroom shelf</div>
+          <h1>{t("Chemistry")} &amp; {t("Film stock")}</h1>
+          <div className="sub">{t("Freezer, fridge and the darkroom shelf")}</div>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => setShowStock(true)}>+ Add film stock</button>
-          <button className="btn primary" onClick={() => setShowChem(true)}>+ Add chemistry</button>
+          <button className="btn" onClick={() => setShowStock(true)}>{t("+ Add film stock")}</button>
+          <button className="btn primary" onClick={() => setShowChem(true)}>{t("+ Add chemistry")}</button>
         </div>
       </div>
 
       <div className="stat-row">
         <div className="stat-card">
-          <div className="label">Film rolls in stock</div>
+          <div className="label">{t("Film rolls in stock")}</div>
           <div className="value">{rollsInStock}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Chemistry items</div>
+          <div className="label">{t("Chemistry items")}</div>
           <div className="value">{chemistry.chemistry.length}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Near exhaustion</div>
+          <div className="label">{t("Near exhaustion")}</div>
           <div className="value">{watchCount}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Reorder pending</div>
+          <div className="label">{t("Reorder pending")}</div>
           <div className="value">{reorderCount}</div>
           <div className="note">items on the shopping list</div>
         </div>
@@ -364,16 +370,16 @@ export default function ChemistryScreen() {
           <div className="table-card">
             <table>
               <thead>
-                <tr><th>Stock</th><th>Rolls left</th><th>Expiry</th><th>Storage</th><th>Status</th><th></th></tr>
+                <tr><th>{t("Stock")}</th><th>{t("Rolls left")}</th><th>{t("Expiry")}</th><th>{t("Storage")}</th><th>{t("Status")}</th><th></th></tr>
               </thead>
               <tbody>
                 {chemistry.filmStock.map((entry) => {
                   const status =
                     entry.rollsLeft === 0
-                      ? { label: "Out of stock", cls: "res-bad" }
+                      ? { label: t("Out of stock"), cls: "res-bad" }
                       : entry.rollsLeft <= 2
-                        ? { label: "Low", cls: "res-warn" }
-                        : { label: "OK", cls: "res-good" };
+                        ? { label: t("Low"), cls: "res-warn" }
+                        : { label: t("OK"), cls: "res-good" };
                   return (
                     <tr key={entry.stockRef}>
                       <td><b>{stockLabel(entry.stockRef)}</b></td>
@@ -399,8 +405,8 @@ export default function ChemistryScreen() {
                       <td><span className={`res ${status.cls}`}>{status.label}</span></td>
                       <td>
                         <span className="row-actions">
-                          <button className="btn" onClick={() => setEditStock(entry)}>Edit</button>
-                          <button className="btn ghost" onClick={() => void deleteFilmStockEntry(entry.stockRef)}>Remove</button>
+                          <button className="btn" onClick={() => setEditStock(entry)}>{t("Edit")}</button>
+                          <button className="btn ghost" onClick={() => void deleteFilmStockEntry(entry.stockRef)}>{t("Remove")}</button>
                         </span>
                       </td>
                     </tr>
@@ -435,7 +441,7 @@ export default function ChemistryScreen() {
                         {item.dilution ? ` · ${item.dilution}` : ""}
                       </div>
                     </div>
-                    {status && <span className={`res ${status.cls}`}>{status.label}</span>}
+                    {status && <span className={`res ${status.cls}`}>{t(status.label)}</span>}
                   </div>
                   {item.capacityRolls ? (
                     <>
@@ -451,8 +457,8 @@ export default function ChemistryScreen() {
                   <div className="btn-row" style={{ marginTop: 12 }}>
                     <button className="btn" onClick={() => void updateChemistryItem(item.id, { usedRolls: Math.max(0, item.usedRolls - 1) })}>−1</button>
                     <button className="btn" onClick={() => void updateChemistryItem(item.id, { usedRolls: item.usedRolls + 1 })}>+1</button>
-                    <button className="btn" onClick={() => setEditChem(item)}>Edit</button>
-                    <button className="btn ghost" onClick={() => void deleteChemistryItem(item.id)}>Remove</button>
+                    <button className="btn" onClick={() => setEditChem(item)}>{t("Edit")}</button>
+                    <button className="btn ghost" onClick={() => void deleteChemistryItem(item.id)}>{t("Remove")}</button>
                   </div>
                 </div>
               );
@@ -462,7 +468,7 @@ export default function ChemistryScreen() {
       </section>
 
       <section>
-        <div className="section-head"><h2>Shopping list</h2></div>
+        <div className="section-head"><h2>{t("Shopping list")}</h2></div>
         <div className="panel">
           <div className="shopping-row">
             <input
@@ -505,7 +511,7 @@ export default function ChemistryScreen() {
                   <div className="grow">
                     <div className="title" style={{ textDecoration: item.done ? "line-through" : "none" }}>{item.text}</div>
                   </div>
-                  <button className="btn ghost" onClick={() => void deleteShoppingItem(item.id)}>Remove</button>
+                  <button className="btn ghost" onClick={() => void deleteShoppingItem(item.id)}>{t("Remove")}</button>
                 </div>
               ))}
             </div>

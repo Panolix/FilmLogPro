@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useStore } from "../../store";
+import { useT } from "../../i18n";
 import { stockById } from "../../stocks";
 import { statusBadgeClass } from "../rolls/RollsScreen";
 
@@ -12,6 +13,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function Dashboard() {
+  const t = useT();
   const vaultInfo = useStore((s) => s.vaultInfo);
   const rolls = useStore((s) => s.rolls);
   const gear = useStore((s) => s.gear);
@@ -46,32 +48,32 @@ export default function Dashboard() {
     <>
       <div className="topbar">
         <div>
-          <h1>Dashboard</h1>
+          <h1>{t("Dashboard")}</h1>
           <div className="sub">Vault ready · {vaultInfo?.path}</div>
         </div>
         <div className="actions">
           <button className="search" onClick={() => setPaletteOpen(true)}>
-            Search everything…<kbd>Ctrl K</kbd>
+            {t("Search everything…")}<kbd>Ctrl K</kbd>
           </button>
         </div>
       </div>
 
       <div className="stat-row">
         <div className="stat-card">
-          <div className="label">Rolls in vault</div>
+          <div className="label">{t("Rolls in vault")}</div>
           <div className="value">{rolls?.length ?? 0}</div>
         </div>
         <div className="stat-card">
-          <div className="label">In cameras</div>
+          <div className="label">{t("In cameras")}</div>
           <div className="value">{data.loaded.length}</div>
-          <div className="note">rolls currently loaded</div>
+          <div className="note">{t("rolls currently loaded")}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Awaiting development</div>
+          <div className="label">{t("Awaiting development")}</div>
           <div className="value">{data.awaiting.length}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Keeper rate</div>
+          <div className="label">{t("Keeper rate")}</div>
           <div className="value">{data.keeperRate != null ? `${data.keeperRate}%` : "—"}</div>
           <div className="note">{data.keeperRate != null ? "of rated frames" : "rate some frames first"}</div>
         </div>
@@ -79,7 +81,7 @@ export default function Dashboard() {
 
       {data.alerts.length > 0 && (
         <section>
-          <div className="section-head"><h2>Attention</h2></div>
+          <div className="section-head"><h2>{t("Attention")}</h2></div>
           <div className="row-list">
             {data.alerts.map((alert) => (
               <div className="row-item" key={alert}>
@@ -92,9 +94,9 @@ export default function Dashboard() {
       )}
 
       <section>
-        <div className="section-head"><h2>Active rolls</h2></div>
+        <div className="section-head"><h2>{t("Active rolls")}</h2></div>
         {data.active.length === 0 ? (
-          <div className="panel empty-state">No active rolls — create one from the Rolls screen when you load film.</div>
+          <div className="panel empty-state">{t("No active rolls — create one from the Rolls screen when you load film.")}</div>
         ) : (
           <div className="row-list">
             {data.active.map((roll) => (
@@ -105,8 +107,8 @@ export default function Dashboard() {
                   </div>
                   <div className="sub">{cameraName(roll.cameraId)} · loaded {roll.dateLoaded}</div>
                 </div>
-                <span className={`badge ${statusBadgeClass(roll.status)}`}>{STATUS_LABEL[roll.status]}</span>
-                <div className="right">{roll.frames.length ? `${roll.frames.length} frames` : "no scans"}</div>
+                <span className={`badge ${statusBadgeClass(roll.status)}`}>{t(STATUS_LABEL[roll.status])}</span>
+                <div className="right">{roll.frames.length ? `${roll.frames.length} ${t("frames")}` : t("no scans")}</div>
               </div>
             ))}
           </div>
@@ -114,9 +116,9 @@ export default function Dashboard() {
       </section>
 
       <section>
-        <div className="section-head"><h2>Recent keepers</h2></div>
+        <div className="section-head"><h2>{t("Recent keepers")}</h2></div>
         {data.recentKeepers.length === 0 ? (
-          <div className="panel empty-state">No keepers flagged yet — rate frames on a roll to build this list.</div>
+          <div className="panel empty-state">{t("No keepers flagged yet — rate frames on a roll to build this list.")}</div>
         ) : (
           <div className="card-grid">
             {data.recentKeepers.map(({ roll, frame }) => (

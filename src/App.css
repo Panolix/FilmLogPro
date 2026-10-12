@@ -635,3 +635,23 @@ button.search:hover { border-color: #4a4a4a; }
 
 .set-row .control.radio-col { flex: 1 1 100%; max-width: 100%; }
 .set-row .control.radio-col .radio { width: 100%; }
+
+.roll-notes { color: var(--dim); font-size: 13px; margin-bottom: 14px; }
+
+.crop-stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 92vw;
+    max-height: 80vh;
+    cursor: crosshair;
+}
+.crop-stage img { max-width: 92vw; max-height: 80vh; object-fit: contain; border-radius: 6px; }
+.crop-stage .frame-placeholder { width: 60vw; height: 40vh; }
+.crop-rect {
+    position: absolute;
+    border: 2px solid var(--accent);
+    background: rgba(255, 179, 102, 0.12);
+    pointer-events: none;
+}

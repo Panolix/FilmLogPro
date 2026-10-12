@@ -60,6 +60,7 @@ interface AppState {
   accent: string;
   theme: ThemeSetting;
   density: DensitySetting;
+  lang: "en" | "de";
   autoBackup: AutoBackupSetting;
   vaultRecents: string[];
   importMode: "reference" | "copy";
@@ -71,6 +72,7 @@ interface AppState {
   setAccent: (color: string, persist?: boolean) => Promise<void>;
   setTheme: (theme: ThemeSetting) => Promise<void>;
   setDensity: (density: DensitySetting) => Promise<void>;
+  setLang: (lang: "en" | "de") => Promise<void>;
   setAutoBackup: (value: AutoBackupSetting) => Promise<void>;
   switchVault: (path: string) => Promise<void>;
   setImportMode: (mode: "reference" | "copy") => Promise<void>;
@@ -227,6 +229,7 @@ export const useStore = create<AppState>((set, get) => ({
   accent: "#ffb366",
   theme: "dark",
   density: "comfortable",
+  lang: "en",
   autoBackup: "off",
   vaultRecents: [],
   importMode: "reference",
@@ -280,6 +283,16 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 
+  setLang: async (lang) => {
+    set({ lang });
+    try {
+      const settings = await load(SETTINGS_STORE, { autoSave: true });
+      await settings.set("lang", lang);
+    } catch {
+      return;
+    }
+  },
+
   setImportMode: async (mode) => {
     set({ importMode: mode });
     try {
@@ -313,6 +326,10 @@ export const useStore = create<AppState>((set, get) => ({
       const autoBackup = await settings.get<AutoBackupSetting>("autoBackup");
       const recents = await settings.get<string[]>("vaultRecents");
       const importMode = await settings.get<"reference" | "copy">("importMode");
+      const lang = await settings.get<"en" | "de">("lang");
+      if (lang === "de") {
+        set({ lang: "de" });
+      }
       if (importMode === "copy") {
         set({ importMode: "copy" });
       }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import Modal from "../Modal";
@@ -8,7 +8,8 @@ import { repo } from "../../repo";
 import { stockLabel, BW_DEVELOPERS } from "../../stocks";
 import { buildContactSheetBase64 } from "../../utils/contactSheet";
 import { statusBadgeClass } from "./RollsScreen";
-import type { Frame, Roll } from "../../types";
+import { useT } from "../../i18n";
+import type { Frame, FrameGeometry, Roll } from "../../types";
 
 const STATUS_LABEL: Record<Roll["status"], string> = {
   loaded: "Loaded",
@@ -47,6 +48,10 @@ function FrameStars({
   );
 }
 
+function geometryOf(frame: Frame | null): FrameGeometry {
+  return frame?.geometry ?? { rotate: 0 };
+}
+
 function FrameImage({
   roll,
   frame,
@@ -60,6 +65,7 @@ function FrameImage({
 }) {
   const [thumb, setThumb] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const geoKey = JSON.stringify(frame.geometry ?? null);
 
   useEffect(() => {
     let alive = true;
@@ -67,8 +73,9 @@ function FrameImage({
     setFailed(false);
     if (!roll.scanFolder || !frame.fileName) return;
     const abs = `${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`;
+    const geo = frame.geometry ?? undefined;
     repo
-      .frameThumbnail(abs, maxSide)
+      .frameThumbnail(abs, maxSide, geo)
       .then((data) => {
         if (alive) setThumb(data);
       })
@@ -78,7 +85,7 @@ function FrameImage({
     return () => {
       alive = false;
     };
-  }, [roll.scanFolder, roll.id, frame.fileName, maxSide]);
+  }, [roll.scanFolder, roll.id, frame.fileName, maxSide, geoKey]);
 
   if (thumb) {
     if (variant === "cell") {
@@ -126,6 +133,7 @@ function FrameStarsText(rating: number): string {
 }
 
 function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
+  const t = useT();
   const setDeveloped = useStore((s) => s.setDeveloped);
   const [kind, setKind] = useState<"self" | "lab">("self");
   const [developer, setDeveloper] = useState(BW_DEVELOPERS[0]);
@@ -162,7 +170,7 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   };
 
   return (
-    <Modal title={`Development — Roll #${String(roll.number).padStart(3, "0")}`} onClose={onClose}>
+    <Modal title={`${t("Development")} — Roll #${String(roll.number).padStart(3, "0")}`} onClose={onClose}>
       <div className="seg" style={{ marginBottom: 14 }}>
         <span className={kind === "self" ? "on" : ""} onClick={() => setKind("self")}>Self-developed</span>
         <span className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")}>Lab</span>
@@ -170,7 +178,7 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       {kind === "self" ? (
         <div className="form-grid">
           <label className="form-field span-2">
-            <span>Developer</span>
+            <span>{t("Developer")}</span>
             <input
               list="dev-list"
               value={developer}
@@ -183,26 +191,26 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
             </datalist>
           </label>
           <label className="form-field">
-            <span>Dilution</span>
+            <span>{t("Dilution")}</span>
             <input value={dilution} onChange={(e) => setDilution(e.target.value)} placeholder="1+1" />
           </label>
           <label className="form-field">
-            <span>Temperature °C</span>
+            <span>{t("Temperature °C")}</span>
             <input type="number" value={tempC} onChange={(e) => setTempC(e.target.value)} />
           </label>
           <label className="form-field">
-            <span>Time (mm:ss)</span>
+            <span>{t("Time (mm:ss)")}</span>
             <input value={time} onChange={(e) => setTime(e.target.value)} placeholder="9:30" />
           </label>
         </div>
       ) : (
         <div className="form-grid">
           <label className="form-field">
-            <span>Lab name</span>
+            <span>{t("Lab name")}</span>
             <input value={labName} onChange={(e) => setLabName(e.target.value)} autoFocus />
           </label>
           <label className="form-field">
-            <span>Cost (€, optional)</span>
+            <span>{t("Cost (€, optional)")}</span>
             <input type="number" step="0.01" value={labCost} onChange={(e) => setLabCost(e.target.value)} />
           </label>
         </div>
@@ -210,7 +218,7 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
-          {saving ? "Saving…" : "Mark developed"}
+          {saving ? t("Saving…") : t("Mark developed")}
         </button>
       </div>
     </Modal>
@@ -218,6 +226,7 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
 }
 
 function ArchiveModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
+  const t = useT();
   const archiveRoll = useStore((s) => s.archiveRoll);
   const [binder, setBinder] = useState(roll.archive?.binder ?? "");
   const [page, setPage] = useState(roll.archive?.page ?? "");
@@ -236,21 +245,21 @@ function ArchiveModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   };
 
   return (
-    <Modal title="Archive negatives" onClose={onClose}>
+    <Modal title={t("Archive negatives")} onClose={onClose}>
       <div className="form-grid">
         <label className="form-field">
-          <span>Binder</span>
+          <span>{t("Binder")}</span>
           <input value={binder} onChange={(e) => setBinder(e.target.value)} placeholder="A" autoFocus />
         </label>
         <label className="form-field">
-          <span>Page</span>
+          <span>{t("Page")}</span>
           <input value={page} onChange={(e) => setPage(e.target.value)} placeholder="12" />
         </label>
       </div>
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
-          {saving ? "Saving…" : "Archive"}
+          {saving ? t("Saving…") : t("Archive")}
         </button>
       </div>
     </Modal>
@@ -258,6 +267,7 @@ function ArchiveModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
 }
 
 function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
+  const t = useT();
   const importScans = useStore((s) => s.importScans);
   const importMode = useStore((s) => s.importMode);
   const [folder, setFolder] = useState(roll.scanFolder ?? "");
@@ -302,7 +312,7 @@ function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   };
 
   return (
-    <Modal title="Import scans" onClose={onClose}>
+    <Modal title={t("Import scans")} onClose={onClose}>
       <p className="import-note">
         {importMode === "copy"
           ? "Copy mode: files are duplicated into your vault (Scans\\roll-XXX) so it stays self-contained."
@@ -314,7 +324,7 @@ function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
           <div className="desc">{folder || "No folder selected"}</div>
         </div>
         <div className="control">
-          <button className="btn" onClick={() => void pick()}>Browse…</button>
+          <button className="btn" onClick={() => void pick()}>{t("Browse…")}</button>
         </div>
       </div>
       {files && (
@@ -330,7 +340,7 @@ function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
           onClick={() => void submit()}
           disabled={busy || !files || files.length === 0}
         >
-          {busy ? "Working…" : `Import${files ? ` ${files.length} frames` : ""}`}
+          {busy ? t("Working…") : `${t("Import")}${files ? ` ${files.length} ${t("frames")}` : ""}`}
         </button>
       </div>
     </Modal>
@@ -338,6 +348,7 @@ function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
 }
 
 function DefaultsModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
+  const t = useT();
   const updateRoll = useStore((s) => s.updateRoll);
   const [aperture, setAperture] = useState(roll.defaultExposure?.aperture ?? "");
   const [shutter, setShutter] = useState(roll.defaultExposure?.shutter ?? "");
@@ -361,25 +372,25 @@ function DefaultsModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   };
 
   return (
-    <Modal title="Roll exposure defaults" onClose={onClose}>
+    <Modal title={t("Roll exposure defaults")} onClose={onClose}>
       <p className="import-note">
         Most shots on a roll share settings (zone focusing, locked-down daylight). Set the
         defaults here — individual frames can override them.
       </p>
       <div className="form-grid">
         <label className="form-field">
-          <span>Aperture</span>
+          <span>{t("Aperture")}</span>
           <input value={aperture} onChange={(e) => setAperture(e.target.value)} placeholder="f/8" autoFocus />
         </label>
         <label className="form-field">
-          <span>Shutter</span>
+          <span>{t("Shutter")}</span>
           <input value={shutter} onChange={(e) => setShutter(e.target.value)} placeholder="1/250" />
         </label>
       </div>
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
-          {saving ? "Saving…" : "Save defaults"}
+          {saving ? t("Saving…") : t("Save defaults")}
         </button>
       </div>
     </Modal>
@@ -395,6 +406,7 @@ function escXml(value: string): string {
 }
 
 export default function RollDetailScreen({ roll }: { roll: Roll }) {
+  const t = useT();
   const closeRoll = useStore((s) => s.closeRoll);
   const gear = useStore((s) => s.gear);
   const updateFrame = useStore((s) => s.updateFrame);
@@ -413,13 +425,13 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
 
   const action: { label: string; run: () => void } | null =
     roll.status === "loaded"
-      ? { label: "Mark fully shot", run: () => void markShot(roll.id) }
+      ? { label: t("Mark fully shot"), run: () => void markShot(roll.id) }
       : roll.status === "shot"
-        ? { label: "Log development…", run: () => setModal("dev") }
+        ? { label: t("Log development…"), run: () => setModal("dev") }
         : roll.status === "developed"
-          ? { label: "Import scans…", run: () => setModal("import") }
+          ? { label: t("Import scans…"), run: () => setModal("import") }
           : roll.status === "scanned"
-            ? { label: "Archive…", run: () => setModal("archive") }
+            ? { label: t("Archive…"), run: () => setModal("archive") }
             : null;
 
   const writeSidecars = async () => {
@@ -478,6 +490,82 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
   const patchFrame = (patch: Partial<Frame>) => {
     if (selectedFrame == null) return;
     void updateFrame(roll.id, selectedFrame, patch);
+  };
+
+  const rotateFrameBy = (frame: Frame, delta: number) => {
+    const geo = geometryOf(frame);
+    const rotate = ((((geo.rotate + delta) % 360) + 360) % 360) as FrameGeometry["rotate"];
+    patchFrame({ geometry: { ...geo, rotate: rotate } });
+  };
+
+  const flipFrame = (frame: Frame) => {
+    const geo = geometryOf(frame);
+    patchFrame({ geometry: { ...geo, flipH: !geo.flipH } });
+  };
+
+  const bakeFrame = async (frame: Frame) => {
+    if (!roll.scanFolder || !frame.fileName) return;
+    const base = frame.fileName.replace(/\.[^.]+$/, "");
+    const dest = await saveDialog({
+      defaultPath: `${roll.scanFolder.replace(/[\\/]+$/, "")}/${base}-corrected.jpg`,
+      filters: [{ name: "JPEG", extensions: ["jpg"] }],
+    });
+    if (!dest) return;
+    try {
+      await repo.bakeCorrected(
+        `${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`,
+        dest as string,
+        geometryOf(frame)
+      );
+      window.alert("Corrected JPEG saved next to the scan.");
+    } catch (error) {
+      window.alert(`Bake failed: ${error}`);
+    }
+  };
+
+  const cropStageRef = useRef<HTMLDivElement>(null);
+  const cropStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [cropMode, setCropMode] = useState(false);
+  const [cropRect, setCropRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  const rel = (event: React.MouseEvent) => {
+    const rect = cropStageRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return {
+      x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+      y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
+    };
+  };
+
+  const onCropMouseDown = (event: React.MouseEvent) => {
+    const point = rel(event);
+    cropStartRef.current = point;
+    setCropRect({ x: point.x, y: point.y, w: 0, h: 0 });
+  };
+
+  const onCropMouseMove = (event: React.MouseEvent) => {
+    if (!cropStartRef.current) return;
+    const point = rel(event);
+    const start = cropStartRef.current;
+    setCropRect({
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      w: Math.abs(point.x - start.x),
+      h: Math.abs(point.y - start.y),
+    });
+  };
+
+  const onCropMouseUp = () => {
+    cropStartRef.current = null;
+  };
+
+  const applyCrop = () => {
+    if (!cropRect || cropRect.w < 0.02 || cropRect.h < 0.02) return;
+    patchFrame({
+      geometry: { ...geometryOf(frame), crop: { ...cropRect, w: cropRect.w, h: cropRect.h } },
+    });
+    setCropRect(null);
+    setCropMode(false);
   };
 
   useEffect(() => {
@@ -576,20 +664,21 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         </div>
       </div>
 
-      <div className="roll-actions">
+          {roll.notes && <p className="roll-notes">{roll.notes}</p>}
+          <div className="roll-actions">
         {action && (
           <button className="btn primary" onClick={action.run}>{action.label}</button>
         )}
-        <button className="btn" onClick={() => setModal("edit")}>Edit roll…</button>
+        <button className="btn" onClick={() => setModal("edit")}>{t("Edit roll…")}</button>
         {roll.frames.length > 0 && roll.scanFolder && (
-          <button className="btn" onClick={() => void writeSidecars()}>Write XMP sidecars</button>
+          <button className="btn" onClick={() => void writeSidecars()}>{t("Write XMP sidecars")}</button>
         )}
         {roll.frames.length > 0 && (
           <button className="btn" onClick={() => void exportPdf()} disabled={busyPdf}>
-            {busyPdf ? "Building PDF…" : "Contact sheet PDF"}
+            {busyPdf ? t("Building PDF…") : t("Contact sheet PDF")}
           </button>
         )}
-        <button className="btn" onClick={() => setModal("defaults")}>Exposure defaults…</button>
+        <button className="btn" onClick={() => setModal("defaults")}>{t("Exposure defaults…")}</button>
         <button
           className="btn ghost"
           onClick={() => {
@@ -637,31 +726,40 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           <div className="frame-info">
             <h3>Frame {frame.index}</h3>
             <div className="kv">
-              <span className="k">Rating</span><FrameStars value={frame.rating} onChange={(v) => patchFrame({ rating: v })} />
-              <span className="k">Keeper</span>
+              <span className="k">{t("Rating")}</span><FrameStars value={frame.rating} onChange={(v) => patchFrame({ rating: v })} />
+              <span className="k">{t("Keeper")}</span>
               <span>
                 <button
                   className={`chip${frame.keeper ? " on" : ""}`}
                   onClick={() => patchFrame({ keeper: !frame.keeper })}
                 >
-                  ⚑ {frame.keeper ? "Keeper" : "Not kept"}
+                  ⚑ {frame.keeper ? t("Keeper") : t("Not kept")}
                 </button>
               </span>
-              <span className="k">Aperture</span>
+              <span className="k">{t("Orientation")}</span>
+              <span className="row-actions">
+                <button className="btn" title="Rotate left" onClick={() => rotateFrameBy(frame, -90)}>⟲</button>
+                <button className="btn" title="Rotate right" onClick={() => rotateFrameBy(frame, 90)}>⟳</button>
+                <button className="btn" title="Mirror horizontally" onClick={() => flipFrame(frame)}>⇔</button>
+                {frame.geometry && (
+                  <button className="btn ghost" onClick={() => patchFrame({ geometry: undefined })}>{t("Reset")}</button>
+                )}
+              </span>
+              <span className="k">{t("Aperture")}</span>
               <input
                 className="input"
                 value={frame.exposure?.aperture ?? ""}
                 onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), aperture: e.target.value.trim() || undefined } })}
                 placeholder={roll.defaultExposure?.aperture ? `${roll.defaultExposure.aperture} (default)` : "f/8"}
               />
-              <span className="k">Shutter</span>
+              <span className="k">{t("Shutter")}</span>
               <input
                 className="input"
                 value={frame.exposure?.shutter ?? ""}
                 onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), shutter: e.target.value.trim() || undefined } })}
                 placeholder={roll.defaultExposure?.shutter ? `${roll.defaultExposure.shutter} (default)` : "1/250"}
               />
-              <span className="k">File</span><span>{frame.fileName ?? "—"}</span>
+              <span className="k">{t("File")}</span><span>{frame.fileName ?? "—"}</span>
             </div>
             <label className="form-field">
               <span>Tags (comma separated)</span>
@@ -691,29 +789,99 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
       {modal === "defaults" && <DefaultsModal roll={roll} onClose={() => setModal("none")} />}
       {modal === "edit" && <RollFormModal initial={roll} onClose={() => setModal("none")} />}
       {lightbox && frame && (
-        <div className="lightbox" onClick={() => setLightbox(false)}>
+        <div className="lightbox" onClick={() => { setLightbox(false); setCropMode(false); }}>
           <div className="lightbox-inner" onClick={(e) => e.stopPropagation()}>
-            <FrameImage roll={roll} frame={frame} maxSide={2048} variant="lightbox" />
-            <div className="lightbox-bar">
-              <button
-                className="btn"
-                disabled={lightboxIndex <= 0}
-                onClick={() => setSelectedFrame(roll.frames[lightboxIndex - 1].index)}
-              >
-                ←
-              </button>
-              <span className="lightbox-info">
-                Frame {frame.index} of {roll.frames.length} · <span className="stars">{FrameStarsText(frame.rating)}</span>
-                {frame.keeper ? " · ⚑ keeper" : ""}
-              </span>
-              <button
-                className="btn"
-                disabled={lightboxIndex >= roll.frames.length - 1}
-                onClick={() => setSelectedFrame(roll.frames[lightboxIndex + 1].index)}
-              >
-                →
-              </button>
-            </div>
+            {cropMode ? (
+              <>
+                <div
+                  className="crop-stage"
+                  ref={cropStageRef}
+                  onMouseDown={onCropMouseDown}
+                  onMouseMove={onCropMouseMove}
+                  onMouseUp={onCropMouseUp}
+                  onMouseLeave={onCropMouseUp}
+                >
+                  <FrameImage
+                    roll={roll}
+                    frame={{ ...frame, geometry: { ...geometryOf(frame), crop: undefined } }}
+                    maxSide={1600}
+                    variant="lightbox"
+                  />
+                  {cropRect && (
+                    <div
+                      className="crop-rect"
+                      style={{
+                        left: `${cropRect.x * 100}%`,
+                        top: `${cropRect.y * 100}%`,
+                        width: `${cropRect.w * 100}%`,
+                        height: `${cropRect.h * 100}%`,
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="lightbox-bar">
+                  <span className="lightbox-info">Drag a rectangle on the image, then apply.</span>
+                  <button className="btn primary" onClick={applyCrop} disabled={!cropRect}>
+                    Apply crop
+                  </button>
+                  <button className="btn" onClick={() => { setCropMode(false); setCropRect(null); }}>
+                    Cancel
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <FrameImage roll={roll} frame={frame} maxSide={2048} variant="lightbox" />
+                <div className="lightbox-bar">
+                  <button
+                    className="btn"
+                    disabled={lightboxIndex <= 0}
+                    onClick={() => setSelectedFrame(roll.frames[lightboxIndex - 1].index)}
+                  >
+                    ←
+                  </button>
+                  <button
+                    className="btn"
+                    title="Rotate left"
+                    onClick={() => rotateFrameBy(frame, -90)}
+                  >
+                    ⟲
+                  </button>
+                  <button
+                    className="btn"
+                    title="Rotate right"
+                    onClick={() => rotateFrameBy(frame, 90)}
+                  >
+                    ⟳
+                  </button>
+                  <button className="btn" title="Mirror horizontally" onClick={() => flipFrame(frame)}>
+                    ⇔
+                  </button>
+                  <button className="btn" onClick={() => setCropMode(true)}>{t("Crop")}</button>
+                  {frame.geometry && (
+                    <button
+                      className="btn"
+                      title="Reset rotation, mirror and crop"
+                      onClick={() => patchFrame({ geometry: undefined })}
+                    >
+                      Reset
+                    </button>
+                  )}
+                  <span className="lightbox-info">
+                    Frame {frame.index} of {roll.frames.length} · <span className="stars">{FrameStarsText(frame.rating)}</span>
+                    {frame.keeper ? " · ⚑ keeper" : ""}
+                  </span>
+                  <button className="btn" onClick={() => void bakeFrame(frame)}>{t("Save corrected copy")}</button>
+                  <button
+                    className="btn"
+                    disabled={lightboxIndex >= roll.frames.length - 1}
+                    onClick={() => setSelectedFrame(roll.frames[lightboxIndex + 1].index)}
+                  >
+                    →
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import GearFormModal from "./GearFormModal";
 import MaintenanceModal from "./MaintenanceModal";
+import { useT } from "../../i18n";
 import { useStore } from "../../store";
 import type { Camera, Lens } from "../../types";
 
@@ -19,6 +20,7 @@ function conditionBadge(condition: string): string {
 }
 
 export default function GearScreen() {
+  const t = useT();
   const gear = useStore((s) => s.gear);
   const deleteCamera = useStore((s) => s.deleteCamera);
   const deleteLens = useStore((s) => s.deleteLens);
@@ -49,17 +51,17 @@ export default function GearScreen() {
       <div className="topbar">
         <div>
           <h1>Gear</h1>
-          <div className="sub">{gear.cameras.length} cameras · {gear.lenses.length} lenses</div>
+          <div className="sub">{gear.cameras.length} {t("Cameras")} · {gear.lenses.length} {t("Lenses")}</div>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => setModal({ kind: "maintenance" })}>+ Log maintenance</button>
-          <button className="btn" onClick={() => setModal({ kind: "lens-add" })}>+ Add lens</button>
-          <button className="btn primary" onClick={() => setModal({ kind: "camera-add" })}>+ Add camera</button>
+          <button className="btn" onClick={() => setModal({ kind: "maintenance" })}>{t("+ Log maintenance")}</button>
+          <button className="btn" onClick={() => setModal({ kind: "lens-add" })}>{t("+ Add lens")}</button>
+          <button className="btn primary" onClick={() => setModal({ kind: "camera-add" })}>{t("+ Add camera")}</button>
         </div>
       </div>
 
       <section>
-        <div className="section-head"><h2>Cameras</h2></div>
+        <div className="section-head"><h2>{t("Cameras")}</h2></div>
         {gear.cameras.length === 0 ? (
           <div className="panel empty-state">
             No cameras yet — add your first body to start logging rolls against it.
@@ -80,7 +82,7 @@ export default function GearScreen() {
                   <span className="k">Notes</span><span>{camera.notes ?? "—"}</span>
                 </div>
                 <div className="btn-row" style={{ marginTop: 12 }}>
-                  <button className="btn" onClick={() => setModal({ kind: "camera-edit", camera })}>Edit</button>
+                  <button className="btn" onClick={() => setModal({ kind: "camera-edit", camera })}>{t("Edit")}</button>
                   <button
                     className="btn ghost"
                     onClick={() => {
@@ -99,14 +101,14 @@ export default function GearScreen() {
       </section>
 
       <section>
-        <div className="section-head"><h2>Lenses</h2></div>
+        <div className="section-head"><h2>{t("Lenses")}</h2></div>
         {gear.lenses.length === 0 ? (
-          <div className="panel empty-state">No lenses yet.</div>
+          <div className="panel empty-state">{t("No lenses yet.")}</div>
         ) : (
           <div className="table-card">
             <table>
               <thead>
-                <tr><th>Lens</th><th>Mount</th><th>Max aperture</th><th>Attached to</th><th>Serial</th><th>Condition</th><th></th></tr>
+                <tr><th>{t("Lens")}</th><th>{t("Mount")}</th><th>{t("Max aperture")}</th><th>{t("Attached to")}</th><th>{t("Serial")}</th><th>{t("Condition")}</th><th></th></tr>
               </thead>
               <tbody>
                 {gear.lenses.map((lens) => (
@@ -119,7 +121,7 @@ export default function GearScreen() {
                     <td><span className={`badge ${conditionBadge(lens.condition)}`}>{lens.condition}</span></td>
                   <td>
                     <span className="row-actions">
-                      <button className="btn" onClick={() => setModal({ kind: "lens-edit", lens })}>Edit</button>
+                      <button className="btn" onClick={() => setModal({ kind: "lens-edit", lens })}>{t("Edit")}</button>
                       <button
                         className="btn ghost"
                         onClick={() => {
@@ -139,7 +141,7 @@ export default function GearScreen() {
       </section>
 
       <section>
-        <div className="section-head"><h2>Maintenance log</h2></div>
+        <div className="section-head"><h2>{t("Maintenance log")}</h2></div>
         {maintenance.length === 0 ? (
           <div className="panel empty-state">
             No maintenance logged yet — CLAs, light seals, shutter tests and batteries live here.
@@ -148,7 +150,7 @@ export default function GearScreen() {
           <div className="table-card">
             <table>
               <thead>
-              <tr><th>Date</th><th>Item</th><th>Type</th><th>Details</th></tr>
+              <tr><th>{t("Date")}</th><th>{t("Item")}</th><th>{t("Type")}</th><th>{t("Details")}</th></tr>
               </thead>
               <tbody>
               {maintenance.map((entry) => (

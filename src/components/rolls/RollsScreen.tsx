@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import RollFormModal from "./RollFormModal";
 import { useStore } from "../../store";
 import { stockById } from "../../stocks";
+import { useT } from "../../i18n";
 import type { Roll, RollStatus } from "../../types";
 
 const STATUS_ORDER: (RollStatus | "all")[] = ["all", "loaded", "shot", "developed", "scanned", "archived"];
@@ -40,6 +41,7 @@ function gearName(id: string | undefined): string {
 }
 
 function RollCard({ roll }: { roll: Roll }) {
+  const t = useT();
   const openRoll = useStore((s) => s.openRoll);
   const stock = stockById(roll.stockRef);
   const keepers = roll.frames.filter((f) => f.keeper).length;
@@ -60,14 +62,14 @@ function RollCard({ roll }: { roll: Roll }) {
           </span>
           <h3 style={{ marginTop: 6 }}>Roll #{String(roll.number).padStart(3, "0")}</h3>
         </div>
-        <span className={`badge ${statusBadgeClass(roll.status)}`}>{STATUS_LABEL[roll.status]}</span>
+        <span className={`badge ${statusBadgeClass(roll.status)}`}>{t(STATUS_LABEL[roll.status])}</span>
       </div>
       <div className="meta">{gearName(roll.cameraId)} · {roll.format}{roll.location ? ` · ${roll.location}` : ""}</div>
       <div className="meta">
         {devLine ?? `Loaded ${roll.dateLoaded}`}
       </div>
       <div className="progress-label" style={{ marginTop: 10 }}>
-        <span>{roll.frames.length ? `${roll.frames.length} frames · ${keepers} keepers` : "no scans yet"}</span>
+        <span>{roll.frames.length ? `${roll.frames.length} ${t("frames")} · ${keepers} ${t("keepers")}` : t("no scans yet")}</span>
         <span>{roll.dateFinished ?? roll.dateLoaded}</span>
       </div>
     </div>
@@ -75,6 +77,7 @@ function RollCard({ roll }: { roll: Roll }) {
 }
 
 export default function RollsScreen() {
+  const t = useT();
   const rolls = useStore((s) => s.rolls);
   const [filter, setFilter] = useState<RollStatus | "all">("all");
   const [showNew, setShowNew] = useState(false);
@@ -97,10 +100,10 @@ export default function RollsScreen() {
       <div className="topbar">
         <div>
           <h1>Rolls</h1>
-          <div className="sub">{rolls?.length ?? 0} rolls in vault</div>
+          <div className="sub">{rolls?.length ?? 0} {t("rolls in vault")}</div>
         </div>
         <div className="actions">
-          <button className="btn primary" onClick={() => setShowNew(true)}>+ New roll</button>
+          <button className="btn primary" onClick={() => setShowNew(true)}>{t("New roll")}</button>
         </div>
       </div>
 
@@ -111,7 +114,7 @@ export default function RollsScreen() {
             className={`chip${filter === status ? " on" : ""}`}
             onClick={() => setFilter(status)}
           >
-            {status === "all" ? "All" : STATUS_LABEL[status]} · {counts.get(status) ?? 0}
+            {status === "all" ? t("All") : t(STATUS_LABEL[status])} · {counts.get(status) ?? 0}
           </button>
         ))}
       </div>

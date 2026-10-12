@@ -7,10 +7,12 @@ import Modal from "../Modal";
 import TrashModal from "./TrashModal";
 import BackupsModal from "./BackupsModal";
 import { ACCENTS, useStore } from "../../store";
+import { useT } from "../../i18n";
 import { repo } from "../../repo";
 import { stockLabel } from "../../stocks";
 
 function VaultSwitchModal({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const vaultRecents = useStore((s) => s.vaultRecents);
   const vaultPath = useStore((s) => s.vaultPath);
   const switchVault = useStore((s) => s.switchVault);
@@ -22,7 +24,7 @@ function VaultSwitchModal({ onClose }: { onClose: () => void }) {
       await switchVault(path);
       onClose();
     } catch (error) {
-      window.alert(`Switching vault failed: ${error}`);
+      window.alert(`${t("Switching vault failed")}: ${error}`);
     } finally {
       setBusy(false);
     }
@@ -37,18 +39,18 @@ function VaultSwitchModal({ onClose }: { onClose: () => void }) {
   const others = vaultRecents.filter((p) => p !== vaultPath);
 
   return (
-    <Modal title="Switch vault" onClose={onClose}>
+    <Modal title={t("Switch vault…")} onClose={onClose}>
       <p className="import-note">
-        Each vault is an independent logbook. The current vault stays untouched.
+        {t("Each vault is an independent logbook. The current vault stays untouched.")}
       </p>
       <div className="kv">
-        <span className="k">Current</span><span>{vaultPath}</span>
+        <span className="k">{t("Current")}</span><span>{vaultPath}</span>
       </div>
       <div className="section-head" style={{ marginTop: 16 }}>
-        <h2>Recent vaults</h2>
+        <h2>{t("Recent vaults")}</h2>
       </div>
       {others.length === 0 ? (
-        <div className="empty-state panel">No other vaults opened yet.</div>
+        <div className="empty-state panel">{t("No other vaults opened yet.")}</div>
       ) : (
         <div className="row-list">
           {others.map((path) => (
@@ -57,15 +59,15 @@ function VaultSwitchModal({ onClose }: { onClose: () => void }) {
                 <div className="title">{path.split(/[\\/]/).filter(Boolean).pop()}</div>
                 <div className="sub">{path}</div>
               </div>
-              <button className="btn" onClick={() => void openVault(path)} disabled={busy}>Open</button>
+              <button className="btn" onClick={() => void openVault(path)} disabled={busy}>{t("Open")}</button>
             </div>
           ))}
         </div>
       )}
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void chooseOther()} disabled={busy}>
-          Choose folder…
+          {t("Choose folder…")}
         </button>
       </div>
     </Modal>
@@ -73,6 +75,7 @@ function VaultSwitchModal({ onClose }: { onClose: () => void }) {
 }
 
 function ExportJsonModal({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const vaultInfo = useStore((s) => s.vaultInfo);
   const [saving, setSaving] = useState(false);
 
@@ -85,28 +88,27 @@ function ExportJsonModal({ onClose }: { onClose: () => void }) {
     setSaving(true);
     try {
       await repo.exportBundle(path as string);
-      window.alert(`Exported to ${path}`);
+      window.alert(`${t("Exported to")} ${path}`);
       onClose();
     } catch (error) {
-      window.alert(`Export failed: ${error}`);
+      window.alert(`${t("Export failed")}: ${error}`);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="Export everything (JSON)" onClose={onClose}>
+    <Modal title={t("Export everything (JSON)")} onClose={onClose}>
       <p className="import-note">
-        Bundles gear, chemistry, all rolls and all dev sessions into one JSON file.
-        Referenced scans are not included.
+        {t("Bundles gear, chemistry, all rolls and all dev sessions into one JSON file. Referenced scans are not included.")}
       </p>
       <div className="kv">
-        <span className="k">Vault</span><span>{vaultInfo?.path}</span>
+        <span className="k">{t("Vault")}</span><span>{vaultInfo?.path}</span>
       </div>
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void run()} disabled={saving}>
-          {saving ? "Exporting…" : "Choose location & export"}
+          {saving ? t("Exporting…") : t("Choose location & export")}
         </button>
       </div>
     </Modal>
@@ -114,6 +116,7 @@ function ExportJsonModal({ onClose }: { onClose: () => void }) {
 }
 
 export default function SettingsScreen() {
+  const t = useT();
   const vaultInfo = useStore((s) => s.vaultInfo);
   const gear = useStore((s) => s.gear);
   const rolls = useStore((s) => s.rolls);
@@ -128,7 +131,10 @@ export default function SettingsScreen() {
   const setAutoBackup = useStore((s) => s.setAutoBackup);
   const importMode = useStore((s) => s.importMode);
   const setImportMode = useStore((s) => s.setImportMode);
+  const lang = useStore((s) => s.lang);
+  const setLang = useStore((s) => s.setLang);
   const backupVault = useStore((s) => s.backupVault);
+  const reloadData = useStore((s) => s.reloadData);
   const [appVersion, setAppVersion] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -160,6 +166,28 @@ export default function SettingsScreen() {
       if (vaultInfo?.path) await revealItemInDir(vaultInfo.path);
     } catch (error) {
       window.alert(`Could not reveal folder: ${error}`);
+    }
+  };
+
+  const importBundleNow = async () => {
+    const path = await openDialog({
+      multiple: false,
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (!path) return;
+    if (
+      !window.confirm(
+        t("Restore this bundle? ALL current rolls, dev sessions, gear and chemistry in this vault will be REPLACED by the bundle contents. An automatic backup of the current state is taken first.")
+      )
+    ) {
+      return;
+    }
+    try {
+      const count = await repo.importBundle(path as string);
+      await reloadData();
+      window.alert(`${t("Bundle restored")} — ${count}.`);
+    } catch (error) {
+      window.alert(`${t("Import failed")}: ${error}`);
     }
   };
 
@@ -206,18 +234,18 @@ export default function SettingsScreen() {
     <>
       <div className="topbar">
         <div>
-          <h1>Settings</h1>
-          <div className="sub">FilmLogPro {appVersion ?? ""} · all data stays in your vault</div>
+          <h1>{t("Settings")}</h1>
+          <div className="sub">FilmLogPro {appVersion ?? ""} · {t("all data stays in your vault")}</div>
         </div>
       </div>
 
       <div className="two-col">
         <div>
           <div className="panel" style={{ marginBottom: 14 }}>
-            <h2>Vault</h2>
+            <h2>{t("Vault")}</h2>
             <div className="set-row">
               <div className="info">
-                <h4>Vault location</h4>
+                <h4>{t("Vault location")}</h4>
                 <div className="desc">{vaultInfo?.path}</div>
                 <div className="desc">
                   {(rolls ?? []).length} rolls · {frames} frames · {gear?.cameras.length ?? 0} cameras ·{" "}
@@ -225,13 +253,13 @@ export default function SettingsScreen() {
                 </div>
               </div>
               <div className="control">
-                <button className="btn" onClick={() => setSwitchOpen(true)}>Switch vault…</button>
-                <button className="btn" onClick={() => void revealVault()}>Reveal in Explorer</button>
+                <button className="btn" onClick={() => setSwitchOpen(true)}>{t("Switch vault…")}</button>
+                <button className="btn" onClick={() => void revealVault()}>{t("Reveal in Explorer")}</button>
               </div>
             </div>
             <div className="set-row">
               <div className="info">
-                <h4>Backup</h4>
+                <h4>{t("Backup")}</h4>
                 <div className="desc">Copies every vault JSON file into .filmlogpro\backups\ — scans are never copied.</div>
               </div>
               <div className="control">
@@ -241,23 +269,23 @@ export default function SettingsScreen() {
                   onChange={(e) => void setAutoBackup(e.target.value as "off" | "daily" | "weekly")}
                   title="Automatic backup on app start, when the last one is older than the interval"
                 >
-                  <option value="off">Auto: off</option>
-                  <option value="daily">Auto: daily</option>
-                  <option value="weekly">Auto: weekly</option>
+                  <option value="off">{t("Auto: off")}</option>
+                  <option value="daily">{t("Auto: daily")}</option>
+                  <option value="weekly">{t("Auto: weekly")}</option>
                 </select>
-                <button className="btn" onClick={() => setBackupsOpen(true)}>Backups…</button>
+                <button className="btn" onClick={() => setBackupsOpen(true)}>{t("Backups…")}</button>
                 <button className="btn primary" onClick={() => void backupNow()} disabled={busy === "backup"}>
-                  {busy === "backup" ? "Backing up…" : "Back up now"}
+                  {busy === "backup" ? t("Backing up…") : t("Back up now")}
                 </button>
               </div>
             </div>
           </div>
 
           <div className="panel" style={{ marginBottom: 14 }}>
-            <h2>Appearance</h2>
+            <h2>{t("Appearance")}</h2>
             <div className="set-row">
               <div className="info">
-                <h4>Accent color</h4>
+                <h4>{t("Accent color")}</h4>
                 <div className="desc">Highlights, active states, progress bars.</div>
               </div>
               <div className="control">
@@ -275,36 +303,48 @@ export default function SettingsScreen() {
             </div>
             <div className="set-row">
               <div className="info">
-                <h4>Theme</h4>
+                <h4>{t("Theme")}</h4>
                 <div className="desc">The filmstrip stays dark in light mode — like a contact sheet on paper.</div>
               </div>
               <div className="control">
                 <div className="seg">
-                  <span className={theme === "dark" ? "on" : ""} onClick={() => void setTheme("dark")}>Dark</span>
-                  <span className={theme === "light" ? "on" : ""} onClick={() => void setTheme("light")}>Light</span>
-                  <span className={theme === "system" ? "on" : ""} onClick={() => void setTheme("system")}>System</span>
+                  <span className={theme === "dark" ? "on" : ""} onClick={() => void setTheme("dark")}>{t("Dark")}</span>
+                  <span className={theme === "light" ? "on" : ""} onClick={() => void setTheme("light")}>{t("Light")}</span>
+                  <span className={theme === "system" ? "on" : ""} onClick={() => void setTheme("system")}>{t("System")}</span>
                 </div>
               </div>
             </div>
             <div className="set-row">
               <div className="info">
-                <h4>Density</h4>
+                <h4>{t("Density")}</h4>
                 <div className="desc">Compact tightens paddings to show more per screen.</div>
               </div>
               <div className="control">
                 <div className="seg">
-                  <span className={density === "comfortable" ? "on" : ""} onClick={() => void setDensity("comfortable")}>Comfortable</span>
-                  <span className={density === "compact" ? "on" : ""} onClick={() => void setDensity("compact")}>Compact</span>
+                  <span className={density === "comfortable" ? "on" : ""} onClick={() => void setDensity("comfortable")}>{t("Comfortable")}</span>
+                  <span className={density === "compact" ? "on" : ""} onClick={() => void setDensity("compact")}>{t("Compact")}</span>
+                </div>
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="info">
+                <h4>{t("Language")}</h4>
+                <div className="desc">{t("Interface language — translations are embedded, nothing is fetched.")}</div>
+              </div>
+              <div className="control">
+                <div className="seg">
+                  <span className={lang === "en" ? "on" : ""} onClick={() => void setLang("en")}>English</span>
+                  <span className={lang === "de" ? "on" : ""} onClick={() => void setLang("de")}>Deutsch</span>
                 </div>
               </div>
             </div>
           </div>
 
           <div className="panel">
-            <h2>Scan import</h2>
+            <h2>{t("Scan import")}</h2>
             <div className="set-row">
               <div className="info">
-                <h4>Import mode</h4>
+                <h4>{t("Import mode")}</h4>
                 <div className="desc">How scans on disk relate to your vault.</div>
               </div>
               <div className="control radio-col" style={{ minWidth: 260 }}>
@@ -315,7 +355,7 @@ export default function SettingsScreen() {
                 >
                   <i />
                   <div>
-                    <div className="t">Reference in place</div>
+                    <div className="t">{t("Reference in place")}</div>
                     <div className="d">Link to your existing scan folders — nothing is copied or moved. Light vault.</div>
                   </div>
                 </div>
@@ -326,7 +366,7 @@ export default function SettingsScreen() {
                 >
                   <i />
                   <div>
-                    <div className="t">Copy into vault</div>
+                    <div className="t">{t("Copy into vault")}</div>
                     <div className="d">Duplicates scans into Vault\Scans\roll-XXX\ on import — self-contained vault, larger backups.</div>
                   </div>
                 </div>
@@ -337,40 +377,41 @@ export default function SettingsScreen() {
 
         <div>
           <div className="panel" style={{ marginBottom: 14 }}>
-            <h2>Data</h2>
+            <h2>{t("Data")}</h2>
             <div className="set-row">
               <div className="info">
-                <h4>Export</h4>
+                <h4>{t("Export")}</h4>
                 <div className="desc">Full JSON bundle or flat CSV of all rolls.</div>
               </div>
               <div className="control">
                 <ExportJsonModalButton />
-                <button className="btn" onClick={() => void exportCsv()}>Export CSV</button>
+                <button className="btn" onClick={() => void exportCsv()}>{t("Export CSV")}</button>
+                <button className="btn" onClick={() => void importBundleNow()}>{t("Import…")}</button>
               </div>
             </div>
             <div className="set-row">
               <div className="info">
-                <h4>Trash</h4>
+                <h4>{t("Trash")}</h4>
                 <div className="desc">Deleted rolls and sessions are kept here until you restore or purge them.</div>
               </div>
               <div className="control">
-                <button className="btn" onClick={() => setTrashOpen(true)}>Browse Trash…</button>
+                <button className="btn" onClick={() => setTrashOpen(true)}>{t("Browse Trash…")}</button>
               </div>
             </div>
             <div className="set-row">
               <div className="info">
-                <h4>Danger zone</h4>
+                <h4>{t("Danger zone")}</h4>
                 <div className="desc">Rebuilding the vault index lands in a later phase. Vault files are never touched automatically.</div>
               </div>
             </div>
           </div>
 
           <div className="panel">
-            <h2>About</h2>
+            <h2>{t("About")}</h2>
             <div className="kv">
-              <span className="k">Version</span><span>{appVersion ?? "—"}</span>
-              <span className="k">License</span><span>CC BY-NC 4.0 · © 2026 Panagiotis Smponias</span>
-              <span className="k">Data</span><span>Local-first JSON vault — no accounts, no cloud</span>
+              <span className="k">{t("Version")}</span><span>{appVersion ?? "—"}</span>
+              <span className="k">{t("License")}</span><span>CC BY-NC 4.0 · © 2026 Panagiotis Smponias</span>
+              <span className="k">{t("Data")}</span><span>Local-first JSON vault — no accounts, no cloud</span>
             </div>
           </div>
         </div>
@@ -384,10 +425,11 @@ export default function SettingsScreen() {
 }
 
 function ExportJsonModalButton() {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className="btn" onClick={() => setOpen(true)}>Export JSON</button>
+      <button className="btn" onClick={() => setOpen(true)}>{t("Export JSON")}</button>
       {open && <ExportJsonModal onClose={() => setOpen(false)} />}
     </>
   );

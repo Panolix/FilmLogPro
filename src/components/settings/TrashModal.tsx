@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Modal from "../Modal";
 import { repo } from "../../repo";
 import { useStore } from "../../store";
+import { useT } from "../../i18n";
 
 interface TrashEntry {
   name: string;
@@ -9,6 +10,7 @@ interface TrashEntry {
 }
 
 export default function TrashModal({ onClose, onChanged }: { onClose: () => void; onChanged?: () => void }) {
+  const t = useT();
   const reloadData = useStore((s) => s.reloadData);
   const [items, setItems] = useState<TrashEntry[] | null>(null);
 
@@ -61,14 +63,14 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
   };
 
   return (
-    <Modal title="Trash" onClose={onClose}>
+    <Modal title={t("Trash")} onClose={onClose}>
       {items !== null && items.length > 0 && (
         <div className="modal-foot" style={{ marginTop: 0, marginBottom: 12, justifyContent: "flex-start" }}>
-          <button className="btn" onClick={() => void emptyAll()}>Delete all ({items.length})</button>
+          <button className="btn" onClick={() => void emptyAll()}>{t("Delete all")} ({items.length})</button>
         </div>
       )}
       {items === null ? (
-        <div className="meta">Loading…</div>
+        <div className="meta">{t("Loading…")}</div>
       ) : items.length === 0 ? (
         <div className="empty-state panel">Trash is empty — deleted rolls and sessions land here first.</div>
       ) : (
@@ -82,9 +84,9 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
                 </div>
               </div>
               {item.origin && (
-                <button className="btn" onClick={() => void restore(item)}>Restore</button>
+                <button className="btn" onClick={() => void restore(item)}>{t("Restore")}</button>
               )}
-              <button className="btn ghost" onClick={() => void removeForever(item)}>Delete forever</button>
+              <button className="btn ghost" onClick={() => void removeForever(item)}>{t("Delete forever")}</button>
             </div>
           ))}
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../store";
 import { repo } from "../repo";
+import { useT } from "../i18n";
 import { stockLabel } from "../stocks";
 
 interface Result {
@@ -43,6 +44,8 @@ function PaletteItem({
     };
   }, [result.thumbPath]);
 
+  const t = useT();
+
   return (
     <div
       className={`palette-item${selected ? " sel" : ""}`}
@@ -50,7 +53,7 @@ function PaletteItem({
       onClick={onActivate}
     >
       {thumb && <img className="palette-thumb" src={thumb} alt="" />}
-      <span className={`res res-flat palette-kind`}>{result.kind}</span>
+      <span className={`res res-flat palette-kind`}>{t(result.kind)}</span>
       <div className="grow">
         <div className="title">{result.title}</div>
         <div className="sub">{result.sub}</div>
@@ -60,6 +63,7 @@ function PaletteItem({
 }
 
 export default function CommandPalette() {
+  const t = useT();
   const rolls = useStore((s) => s.rolls);
   const gear = useStore((s) => s.gear);
   const sessions = useStore((s) => s.sessions);
@@ -142,7 +146,7 @@ export default function CommandPalette() {
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search rolls, frames, gear, dev sessions…"
+          placeholder={t("Search rolls, frames, gear, dev sessions…")}
           onKeyDown={(e) => {
             if (e.key === "Escape") setPaletteOpen(false);
             if (e.key === "ArrowDown") {
@@ -157,10 +161,10 @@ export default function CommandPalette() {
           }}
         />
         <div className="palette-results">
-          {results.length === 0 && <div className="palette-empty">No matches</div>}
+          {results.length === 0 && <div className="palette-empty">{t("No matches")}</div>}
           {results.map((result, index) => (
             <PaletteItem
-              key={`${result.kind}-${result.id}`}
+              key={`${t(result.kind)}-${result.id}`}
               result={result}
               selected={index === cursor}
               onHover={() => setCursor(index)}

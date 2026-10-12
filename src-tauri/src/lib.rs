@@ -420,6 +420,14 @@ fn copy_scans_to_vault(
     })
 }
 
+#[derive(Deserialize)]
+struct CropRect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
 fn fnv1a_hex(input: &str) -> String {
     let mut hash: u64 = 0xcbf29ce484222325;
     for byte in input.as_bytes() {
@@ -429,13 +437,32 @@ fn fnv1a_hex(input: &str) -> String {
     format!("{:016x}", hash)
 }
 
-fn frame_thumb_at(root: &Path, path: &str, max_side: u32) -> Result<String, String> {
+fn frame_thumb_at(
+    root: &Path,
+    path: &str,
+    max_side: u32,
+    rotate: i32,
+    flip_h: bool,
+    crop: Option<CropRect>,
+) -> Result<String, String> {
     let file = PathBuf::from(path);
     if !file.is_file() {
         return Err(format!("Not a file: {}", path));
     }
     let meta = fs::metadata(&file).map_err(|e| format!("Failed to stat file: {}", e))?;
-    let key = format!("{}|{}|{}", path, meta.len(), max_side);
+    let crop_key = crop
+        .as_ref()
+        .map(|c| format!("|{:.4},{:.4},{:.4},{:.4}", c.x, c.y, c.w, c.h))
+        .unwrap_or_default();
+    let key = format!(
+        "{}|{}|{}|{}|{}{}",
+        path,
+        meta.len(),
+        max_side,
+        rotate,
+        flip_h,
+        crop_key
+    );
     let cache_dir = root.join(".filmlogpro").join("thumbs");
     let cache_file = cache_dir.join(format!("{}.jpg", fnv1a_hex(&key)));
     if cache_file.is_file() {
@@ -455,20 +482,40 @@ fn frame_thumb_at(root: &Path, path: &str, max_side: u32) -> Result<String, Stri
             e
         )
     })?;
-    let (w, h) = (img.width(), img.height());
+    let rotated = match rotate {
+        90 => img.rotate90(),
+        180 => img.rotate180(),
+        270 => img.rotate270(),
+        _ => img,
+    };
+    let mut oriented = if flip_h { rotated.fliph() } else { rotated };
+    let oriented = if let Some(c) = crop {
+        let (w, h) = (oriented.width(), oriented.height());
+        let cx = (c.x.clamp(0.0, 1.0) * w as f64).round() as u32;
+        let cy = (c.y.clamp(0.0, 1.0) * h as f64).round() as u32;
+        let cw = ((c.w.clamp(0.0, 1.0)) * w as f64).round() as u32;
+        let ch = ((c.h.clamp(0.0, 1.0)) * h as f64).round() as u32;
+        let cw = cw.min(w.saturating_sub(cx)).max(1);
+        let ch = ch.min(h.saturating_sub(cy)).max(1);
+        let sub = image::imageops::crop(&mut oriented, cx, cy, cw, ch);
+        image::DynamicImage::ImageRgba8(sub.to_image())
+    } else {
+        oriented
+    };
+    let (w, h) = (oriented.width(), oriented.height());
     let scale = if w > h {
         max_side as f32 / w as f32
     } else {
         max_side as f32 / h as f32
     };
     let thumb = if scale < 1.0 {
-        img.resize(
+        oriented.resize(
             ((w as f32 * scale).max(1.0)) as u32,
             ((h as f32 * scale).max(1.0)) as u32,
             image::imageops::FilterType::Triangle,
         )
     } else {
-        img
+        oriented
     };
     let mut jpeg = Vec::new();
     let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85);
@@ -485,13 +532,163 @@ fn frame_thumb_at(root: &Path, path: &str, max_side: u32) -> Result<String, Stri
     ))
 }
 
+fn bake_corrected_at(
+    source_path: &str,
+    dest_path: &str,
+    rotate: i32,
+    flip_h: bool,
+    crop: Option<CropRect>,
+) -> Result<(), String> {
+    let src = PathBuf::from(source_path);
+    if !src.is_file() {
+        return Err(format!("Not a file: {}", source_path));
+    }
+    let dest = PathBuf::from(dest_path);
+    if dest
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase() != "jpg")
+        .unwrap_or(true)
+    {
+        return Err("Destination must be a .jpg file".to_string());
+    }
+    let img = image::open(&src)
+        .map_err(|e| format!("Cannot decode source (DNG/RAW not supported): {}", e))?;
+    let rotated = match rotate {
+        90 => img.rotate90(),
+        180 => img.rotate180(),
+        270 => img.rotate270(),
+        _ => img,
+    };
+    let mut oriented = if flip_h { rotated.fliph() } else { rotated };
+    let oriented = if let Some(c) = crop {
+        let (w, h) = (oriented.width(), oriented.height());
+        let cx = (c.x.clamp(0.0, 1.0) * w as f64).round() as u32;
+        let cy = (c.y.clamp(0.0, 1.0) * h as f64).round() as u32;
+        let cw = ((c.w.clamp(0.0, 1.0)) * w as f64).round() as u32;
+        let ch = ((c.h.clamp(0.0, 1.0)) * h as f64).round() as u32;
+        let cw = cw.min(w.saturating_sub(cx)).max(1);
+        let ch = ch.min(h.saturating_sub(cy)).max(1);
+        let sub = image::imageops::crop(&mut oriented, cx, cy, cw, ch);
+        image::DynamicImage::ImageRgba8(sub.to_image())
+    } else {
+        oriented
+    };
+    let mut jpeg = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 92);
+    oriented
+        .to_rgb8()
+        .write_with_encoder(encoder)
+        .map_err(|e| format!("Failed to encode: {}", e))?;
+    fs::write(&dest, jpeg).map_err(|e| format!("Failed to write file: {}", e))
+}
+
 #[tauri::command]
 fn frame_thumbnail(
     path: String,
     max_side: u32,
+    rotate: Option<i32>,
+    flip_h: Option<bool>,
+    crop: Option<CropRect>,
     state: State<'_, VaultState>,
 ) -> Result<String, String> {
-    with_vault(&state, |root| frame_thumb_at(root, &path, max_side))
+    with_vault(&state, |root| {
+        frame_thumb_at(
+            root,
+            &path,
+            max_side,
+            rotate.unwrap_or(0),
+            flip_h.unwrap_or(false),
+            crop,
+        )
+    })
+}
+
+#[tauri::command]
+fn bake_corrected(
+    source_path: String,
+    dest_path: String,
+    rotate: Option<i32>,
+    flip_h: Option<bool>,
+    crop: Option<CropRect>,
+) -> Result<(), String> {
+    bake_corrected_at(
+        &source_path,
+        &dest_path,
+        rotate.unwrap_or(0),
+        flip_h.unwrap_or(false),
+        crop,
+    )
+}
+
+#[tauri::command]
+fn import_bundle(path: String, state: State<'_, VaultState>) -> Result<u32, String> {
+    with_vault(&state, |root| {
+        backup_vault_at(root)?;
+        let raw = fs::read_to_string(&path).map_err(|e| format!("Failed to read bundle: {}", e))?;
+        let bundle: serde_json::Value =
+            serde_json::from_str(&raw).map_err(|e| format!("Invalid JSON in bundle: {}", e))?;
+        let gear = bundle.get("gear").ok_or("Bundle is missing gear")?;
+        let chemistry = bundle
+            .get("chemistry")
+            .ok_or("Bundle is missing chemistry")?;
+        let rolls = bundle
+            .get("rolls")
+            .and_then(|r| r.as_array())
+            .ok_or("Bundle is missing rolls")?;
+        let sessions = bundle
+            .get("sessions")
+            .and_then(|s| s.as_array())
+            .ok_or("Bundle is missing sessions")?;
+
+        for dir_name in ["Rolls", "Dev Sessions"] {
+            let dir = root.join(dir_name);
+            if let Ok(entries) = fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.is_file() && p.extension().map(|e| e == "json").unwrap_or(false) {
+                        fs::remove_file(&p)
+                            .map_err(|e| format!("Failed to clear {}: {}", dir_name, e))?;
+                    }
+                }
+            }
+        }
+        fs::write(
+            root.join(GEAR_FILE),
+            serde_json::to_string_pretty(gear).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("Failed to write gear: {}", e))?;
+        fs::write(
+            root.join(CHEMISTRY_FILE),
+            serde_json::to_string_pretty(chemistry).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("Failed to write chemistry: {}", e))?;
+        let mut count = 0;
+        for roll in rolls {
+            let id = roll.get("id").and_then(|i| i.as_str()).unwrap_or("");
+            if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
+                continue;
+            }
+            fs::write(
+                root.join("Rolls").join(format!("{}.json", id)),
+                serde_json::to_string_pretty(roll).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| format!("Failed to write roll: {}", e))?;
+            count += 1;
+        }
+        for session in sessions {
+            let id = session.get("id").and_then(|i| i.as_str()).unwrap_or("");
+            if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
+                continue;
+            }
+            fs::write(
+                root.join("Dev Sessions").join(format!("{}.json", id)),
+                serde_json::to_string_pretty(session).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| format!("Failed to write session: {}", e))?;
+            count += 1;
+        }
+        Ok(count)
+    })
 }
 
 #[tauri::command]
@@ -705,7 +902,10 @@ pub fn run() {
             list_backups,
             restore_backup,
             copy_scans_to_vault,
-            write_xmp_sidecars
+            write_xmp_sidecars,
+            frame_thumbnail,
+            bake_corrected,
+            import_bundle
         ])
         .run(tauri::generate_context!())
         .expect("error while running FilmLogPro");
@@ -856,14 +1056,55 @@ mod tests {
             .unwrap();
         fs::write(dir.join("f.png"), png).unwrap();
         let abs = dir.join("f.png").to_string_lossy().to_string();
-        let first = frame_thumb_at(&root, &abs, 64).unwrap();
+        let first = frame_thumb_at(&root, &abs, 64, 0, false, None).unwrap();
         assert!(first.starts_with("data:image/jpeg;base64,"));
         let cache = root.join(".filmlogpro").join("thumbs");
         assert_eq!(fs::read_dir(&cache).unwrap().count(), 1);
-        let second = frame_thumb_at(&root, &abs, 64).unwrap();
+        let second = frame_thumb_at(&root, &abs, 64, 0, false, None).unwrap();
         assert_eq!(first, second);
+        let rotated = frame_thumb_at(&root, &abs, 64, 90, true, None).unwrap();
+        assert_ne!(first, rotated);
         fs::write(dir.join("broken.tif"), b"not a real tiff").unwrap();
-        assert!(frame_thumb_at(&root, &dir.join("broken.tif").to_string_lossy(), 64).is_err());
+        assert!(frame_thumb_at(
+            &root,
+            &dir.join("broken.tif").to_string_lossy(),
+            64,
+            0,
+            false,
+            None
+        )
+        .is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn bake_corrected_writes_jpeg() {
+        let root = temp_root("bake");
+        init_vault_at(&root).unwrap();
+        let dir = root.join("scans");
+        fs::create_dir_all(&dir).unwrap();
+        let img = image::DynamicImage::new_rgb8(40, 30);
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        fs::write(dir.join("f.png"), png).unwrap();
+        let dest = dir.join("f-corrected.jpg").to_string_lossy().to_string();
+        bake_corrected_at(
+            &dir.join("f.png").to_string_lossy(),
+            &dest,
+            90,
+            false,
+            Some(CropRect {
+                x: 0.0,
+                y: 0.0,
+                w: 0.5,
+                h: 0.5,
+            }),
+        )
+        .unwrap();
+        let baked = image::open(&dest).unwrap();
+        assert_eq!(baked.width(), 15);
+        assert_eq!(baked.height(), 20);
         fs::remove_dir_all(&root).unwrap();
     }
 }

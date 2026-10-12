@@ -2,11 +2,24 @@ import { invoke } from "@tauri-apps/api/core";
 
 const thumbCache = new Map<string, string>();
 
-async function loadThumbnail(path: string, maxSide: number): Promise<string> {
-  const key = `${path}|${maxSide}`;
+export interface ThumbGeometry {
+  rotate?: number;
+  flipH?: boolean;
+  crop?: { x: number; y: number; w: number; h: number };
+}
+
+async function loadThumbnail(
+  path: string,
+  maxSide: number,
+  geo?: ThumbGeometry
+): Promise<string> {
+  const rotate = geo?.rotate ?? 0;
+  const flipH = geo?.flipH ?? false;
+  const crop = geo?.crop ?? null;
+  const key = `${path}|${maxSide}|${rotate}|${flipH}|${crop ? JSON.stringify(crop) : ""}`;
   const hit = thumbCache.get(key);
   if (hit) return hit;
-  const data = await invoke<string>("frame_thumbnail", { path, maxSide });
+  const data = await invoke<string>("frame_thumbnail", { path, maxSide, rotate, flipH, crop });
   thumbCache.set(key, data);
   return data;
 }
@@ -36,6 +49,19 @@ export const repo = {
   writeXmpSidecars: (files: { path: string; contents: string }[]) =>
     invoke<number>("write_xmp_sidecars", { files }),
   frameThumbnail: loadThumbnail,
+  bakeCorrected: (
+    sourcePath: string,
+    destPath: string,
+    geo?: ThumbGeometry
+  ) =>
+    invoke<void>("bake_corrected", {
+      sourcePath,
+      destPath,
+      rotate: geo?.rotate ?? 0,
+      flipH: geo?.flipH ?? false,
+      crop: geo?.crop ?? null,
+    }),
+  importBundle: (path: string) => invoke<number>("import_bundle", { path }),
 };
 
 export function newId(): string {

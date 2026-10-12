@@ -24,6 +24,7 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
   const [dateLoaded, setDateLoaded] = useState(initial?.dateLoaded ?? new Date().toISOString().slice(0, 10));
   const [dateFinished, setDateFinished] = useState(initial?.dateFinished ?? "");
   const [location, setLocation] = useState(initial?.location ?? "");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -63,6 +64,7 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
         dateLoaded,
         dateFinished: dateFinished || undefined,
         location: location.trim() || undefined,
+        notes: notes.trim() || undefined,
       };
       if (initial) {
         await updateRoll(initial.id, patch);
@@ -142,6 +144,10 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
         <label className="form-field span-2">
           <span>Location (optional)</span>
           <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Athens" />
+        </label>
+        <label className="form-field span-2">
+          <span>Roll notes (optional)</span>
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Context for the whole roll" />
         </label>
       </div>
       <div className="modal-foot">

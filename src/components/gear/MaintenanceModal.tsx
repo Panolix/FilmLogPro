@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Modal from "../Modal";
+import { useT } from "../../i18n";
 import { useStore } from "../../store";
 import type { MaintenanceKind } from "../../types";
 
@@ -17,6 +18,7 @@ interface MaintenanceModalProps {
 }
 
 export default function MaintenanceModal({ onClose }: MaintenanceModalProps) {
+  const t = useT();
   const gear = useStore((s) => s.gear);
   const addMaintenance = useStore((s) => s.addMaintenance);
 
@@ -45,10 +47,10 @@ export default function MaintenanceModal({ onClose }: MaintenanceModalProps) {
   };
 
   return (
-    <Modal title="Log maintenance" onClose={onClose}>
+    <Modal title={t("Log maintenance")} onClose={onClose}>
       <div className="form-grid">
         <label className="form-field">
-          <span>Item</span>
+          <span>{t("Item")}</span>
           <select value={gearId} onChange={(e) => setGearId(e.target.value)}>
             {options.map((o) => (
               <option key={o.id} value={o.id}>{o.label}</option>
@@ -56,26 +58,26 @@ export default function MaintenanceModal({ onClose }: MaintenanceModalProps) {
           </select>
         </label>
         <label className="form-field">
-          <span>Type</span>
+          <span>{t("Type")}</span>
           <select value={kind} onChange={(e) => setKind(e.target.value as MaintenanceKind)}>
             {KINDS.map((k) => (
-              <option key={k.value} value={k.value}>{k.label}</option>
+              <option key={k.value} value={k.value}>{t(k.label)}</option>
             ))}
           </select>
         </label>
         <label className="form-field">
-          <span>Date</span>
+          <span>{t("Date")}</span>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         <label className="form-field span-2">
-          <span>Details</span>
+          <span>{t("Details")}</span>
           <input value={details} onChange={(e) => setDetails(e.target.value)} placeholder="e.g. Full service, shutter speeds verified" />
         </label>
       </div>
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving || !gearId}>
-          {saving ? "Saving…" : "Save entry"}
+          {saving ? t("Saving…") : t("Save entry")}
         </button>
       </div>
     </Modal>
