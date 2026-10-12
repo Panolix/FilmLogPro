@@ -224,7 +224,10 @@ Rules (carried over from TeacherPro experience):
     English-source-string dictionary; ALL screens wrapped (210 strings)
   - [x] scripts/deepl-translator.js — DeepL fills missing German entries at dev time
     (key via .deepl-key gitignored file or DEEPL_KEY env; runtime stays 100% offline hardcoded)
-  - [ ] Run the DeepL fill once the user provides the key (111 strings currently fall back to English)
+  - [x] All 210 strings wrapped; German dictionary complete (260 entries, hand-written —
+    0 missing, verified by `deepl-translator.js --check`). The DeepL script remains as the
+    workflow for translating FUTURE strings (key via .deepl-key gitignored file or DEEPL_KEY env;
+    runtime stays 100% offline hardcoded)
   - Verified: `npm run build` green · `cargo test` 10/10 green
 
 - [x] **Phase 12 — user-reported round 1** ← *done*
