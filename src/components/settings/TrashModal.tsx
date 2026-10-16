@@ -18,7 +18,7 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
     try {
       setItems(await repo.listTrash());
     } catch (error) {
-      window.alert(`Failed to read Trash: ${error}`);
+      window.alert(`${t("Failed to read Trash")}: ${error}`);
       setItems([]);
     }
   };
@@ -34,31 +34,36 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
       await refresh();
       onChanged?.();
     } catch (error) {
-      window.alert(`Restore failed: ${error}`);
+      window.alert(`${t("Restore failed")}: ${error}`);
     }
   };
 
   const removeForever = async (entry: TrashEntry) => {
-    if (!window.confirm(`Permanently delete ${entry.name}? This cannot be undone.`)) return;
+    if (!window.confirm(`${t("Permanently delete")} ${entry.name}? ${t("This cannot be undone.")}`)) return;
     try {
       await repo.deletePermanent(entry.name);
       await refresh();
       onChanged?.();
     } catch (error) {
-      window.alert(`Delete failed: ${error}`);
+      window.alert(`${t("Delete failed")}: ${error}`);
     }
   };
 
   const emptyAll = async () => {
     if (!items || items.length === 0) return;
-    if (!window.confirm(`Permanently delete all ${items.length} item${items.length === 1 ? "" : "s"} in the Trash? This cannot be undone.`)) return;
+    if (
+      !window.confirm(
+        `${t("Permanently delete all")} ${items.length} ${items.length === 1 ? t("item") : t("items")} ${t("in the Trash? This cannot be undone.")}`
+      )
+    )
+      return;
     try {
       const count = await repo.emptyTrash();
       await refresh();
       onChanged?.();
-      window.alert(`Deleted ${count} item${count === 1 ? "" : "s"}.`);
+      window.alert(`${t("Deleted")} ${count} ${count === 1 ? t("item") : t("items")}.`);
     } catch (error) {
-      window.alert(`Empty Trash failed: ${error}`);
+      window.alert(`${t("Empty Trash failed")}: ${error}`);
     }
   };
 
@@ -72,7 +77,7 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
       {items === null ? (
         <div className="meta">{t("Loading…")}</div>
       ) : items.length === 0 ? (
-        <div className="empty-state panel">Trash is empty — deleted rolls and sessions land here first.</div>
+        <div className="empty-state panel">{t("Trash is empty — deleted rolls and sessions land here first.")}</div>
       ) : (
         <div className="row-list">
           {items.map((item) => (
@@ -80,7 +85,7 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
               <div className="grow">
                 <div className="title">{item.origin ? item.name.split("__").slice(1).join("__") : item.name}</div>
                 <div className="sub">
-                  {item.origin ? `from ${item.origin}` : "unknown origin — cannot restore"}
+                  {item.origin ? `${t("from")} ${item.origin}` : t("unknown origin — cannot restore")}
                 </div>
               </div>
               {item.origin && (

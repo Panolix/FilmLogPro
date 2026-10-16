@@ -10,7 +10,7 @@ interface BackupEntry {
 }
 
 function formatDate(ms: number): string {
-  if (!ms) return "unknown date";
+  if (!ms) return "—";
   const d = new Date(Number(ms));
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
@@ -23,7 +23,7 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
     try {
       setItems(await repo.listBackups());
     } catch (error) {
-      window.alert(`Failed to list backups: ${error}`);
+      window.alert(`${t("Failed to list backups")}: ${error}`);
       setItems([]);
     }
   };
@@ -35,17 +35,17 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
   const restore = async (entry: BackupEntry) => {
     if (
       !window.confirm(
-        `Restore ${formatDate(entry.created_ms)}?\n\n${entry.files} JSON files from this backup will be copied back over your current vault data (files not in the backup are kept). Scans are unaffected.`
+        `${t("Restore")} ${formatDate(entry.created_ms)}?\n\n${entry.files} ${t("JSON files from this backup will be copied back over your current vault data (files not in the backup are kept). Scans are unaffected.")}`
       )
     ) {
       return;
     }
     try {
       const count = await repo.restoreBackup(entry.name);
-      window.alert(`Restored ${count} file${count === 1 ? "" : "s"}.`);
+      window.alert(`${t("Restored")} ${count} ${count === 1 ? t("file") : t("files")}.`);
       onClose();
     } catch (error) {
-      window.alert(`Restore failed: ${error}`);
+      window.alert(`${t("Restore failed")}: ${error}`);
     }
   };
 
@@ -55,7 +55,7 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
         <div className="meta">{t("Loading…")}</div>
       ) : items.length === 0 ? (
         <div className="empty-state panel">
-          No backups yet — use "Back up now" to snapshot your vault.
+          {t('No backups yet — use "Back up now" to snapshot your vault.')}
         </div>
       ) : (
         <div className="row-list">
@@ -63,7 +63,7 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
             <div className="row-item" key={entry.name}>
               <div className="grow">
                 <div className="title">{formatDate(entry.created_ms)}</div>
-                <div className="sub">{entry.files} JSON files · {entry.name}</div>
+                <div className="sub">{entry.files} {t("JSON files")} · {entry.name}</div>
               </div>
               <button className="btn" onClick={() => void restore(entry)}>{t("Restore")}</button>
             </div>

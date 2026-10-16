@@ -41,7 +41,7 @@ export default function GearScreen() {
   if (!gear) {
     return (
       <>
-        <div className="topbar"><div><h1>Gear</h1><div className="sub">Loading vault…</div></div></div>
+        <div className="topbar"><div><h1>{t("Gear")}</h1><div className="sub">{t("Loading vault…")}</div></div></div>
       </>
     );
   }
@@ -50,7 +50,7 @@ export default function GearScreen() {
     <>
       <div className="topbar">
         <div>
-          <h1>Gear</h1>
+          <h1>{t("Gear")}</h1>
           <div className="sub">{gear.cameras.length} {t("Cameras")} · {gear.lenses.length} {t("Lenses")}</div>
         </div>
         <div className="actions">
@@ -64,7 +64,7 @@ export default function GearScreen() {
         <div className="section-head"><h2>{t("Cameras")}</h2></div>
         {gear.cameras.length === 0 ? (
           <div className="panel empty-state">
-            No cameras yet — add your first body to start logging rolls against it.
+            {t("No cameras yet — add your first body to start logging rolls against it.")}
           </div>
         ) : (
           <div className="card-grid">
@@ -78,20 +78,20 @@ export default function GearScreen() {
                   <span className={`badge ${conditionBadge(camera.condition)}`}>{camera.condition}</span>
                 </div>
                 <div className="kv">
-                  <span className="k">Serial</span><span>{camera.serial ?? "—"}</span>
-                  <span className="k">Notes</span><span>{camera.notes ?? "—"}</span>
+                  <span className="k">{t("Serial")}</span><span>{camera.serial ?? "—"}</span>
+                  <span className="k">{t("Notes")}</span><span>{camera.notes ?? "—"}</span>
                 </div>
                 <div className="btn-row" style={{ marginTop: 12 }}>
                   <button className="btn" onClick={() => setModal({ kind: "camera-edit", camera })}>{t("Edit")}</button>
                   <button
                     className="btn ghost"
                     onClick={() => {
-                      if (window.confirm(`Delete ${camera.name}? Maintenance entries for it are removed too.`)) {
+                      if (window.confirm(`${t("Delete")} ${camera.name}? ${t("Maintenance entries for it are removed too.")}`)) {
                         void deleteCamera(camera.id);
                       }
                     }}
                   >
-                    Delete
+                    {t("Delete")}
                   </button>
                 </div>
               </div>
@@ -125,10 +125,10 @@ export default function GearScreen() {
                       <button
                         className="btn ghost"
                         onClick={() => {
-                          if (window.confirm(`Delete ${lens.designation}?`)) void deleteLens(lens.id);
+                          if (window.confirm(`${t("Delete")} ${lens.designation}?`)) void deleteLens(lens.id);
                         }}
                       >
-                        Delete
+                        {t("Delete")}
                       </button>
                     </span>
                   </td>
@@ -144,7 +144,7 @@ export default function GearScreen() {
         <div className="section-head"><h2>{t("Maintenance log")}</h2></div>
         {maintenance.length === 0 ? (
           <div className="panel empty-state">
-            No maintenance logged yet — CLAs, light seals, shutter tests and batteries live here.
+            {t("No maintenance logged yet — CLAs, light seals, shutter tests and batteries live here.")}
           </div>
         ) : (
           <div className="table-card">

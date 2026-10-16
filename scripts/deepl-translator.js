@@ -44,7 +44,7 @@ function walk(dir, acc = []) {
 
 function collectSourceStrings() {
   const strings = new Set();
-  const pattern = /\bt\(\s*(["'])((?:\\.|(?!\1).)*)\1\s*\)/g;
+  const pattern = /\b(?:t|tGlobal)\(\s*(["'])((?:\\.|(?!\1).)*)\1\s*\)/g;
   for (const file of walk(resolve('src'))) {
     const raw = readFileSync(file, 'utf8');
     for (const match of raw.matchAll(pattern)) {
@@ -126,8 +126,21 @@ if (CHECK) {
   process.exit(0);
 }
 
+function writeDict() {
+  const nextRaw = raw.replace(
+    new RegExp(`${START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
+    serializeDict(dict)
+  );
+  writeFileSync(i18nPath, nextRaw, 'utf8');
+}
+
 if (missing.length === 0) {
-  console.log('Nothing to translate — dictionary is complete.');
+  if (PRUNE) {
+    writeDict();
+    console.log(`i18n.ts pruned — ${dict.size} hardcoded German entries.`);
+  } else {
+    console.log('Nothing to translate — dictionary is complete.');
+  }
   process.exit(0);
 }
 
@@ -144,9 +157,5 @@ for (let i = 0; i < missing.length; i += batchSize) {
   console.log(`Translated ${Math.min(i + batchSize, missing.length)}/${missing.length}`);
 }
 
-const nextRaw = raw.replace(
-  new RegExp(`${START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
-  serializeDict(dict)
-);
-writeFileSync(i18nPath, nextRaw, 'utf8');
+writeDict();
 console.log(`i18n.ts updated — ${dict.size} hardcoded German entries.`);

@@ -3,17 +3,10 @@ import RollFormModal from "./RollFormModal";
 import { useStore } from "../../store";
 import { stockById } from "../../stocks";
 import { useT } from "../../i18n";
+import { rollStatusText } from "../../statusLabels";
 import type { Roll, RollStatus } from "../../types";
 
 const STATUS_ORDER: (RollStatus | "all")[] = ["all", "loaded", "shot", "developed", "scanned", "archived"];
-
-const STATUS_LABEL: Record<RollStatus, string> = {
-  loaded: "Loaded",
-  shot: "Shot",
-  developed: "Developed",
-  scanned: "Scanned",
-  archived: "Archived",
-};
 
 export function statusBadgeClass(status: RollStatus): string {
   if (status === "loaded") return "b-loaded";
@@ -48,7 +41,7 @@ function RollCard({ roll }: { roll: Roll }) {
   const devLine = roll.dev
     ? `${roll.dev.developer}${roll.dev.dilution ? ` · ${roll.dev.dilution}` : ""}${roll.dev.time ? ` · ${roll.dev.time}` : ""}`
     : roll.lab
-      ? `Lab: ${roll.lab.labName}`
+      ? `${t("Lab")}: ${roll.lab.labName}`
       : null;
 
   return (
@@ -62,11 +55,11 @@ function RollCard({ roll }: { roll: Roll }) {
           </span>
           <h3 style={{ marginTop: 6 }}>Roll #{String(roll.number).padStart(3, "0")}</h3>
         </div>
-        <span className={`badge ${statusBadgeClass(roll.status)}`}>{t(STATUS_LABEL[roll.status])}</span>
+        <span className={`badge ${statusBadgeClass(roll.status)}`}>{rollStatusText(roll.status)}</span>
       </div>
       <div className="meta">{gearName(roll.cameraId)} · {roll.format}{roll.location ? ` · ${roll.location}` : ""}</div>
       <div className="meta">
-        {devLine ?? `Loaded ${roll.dateLoaded}`}
+        {devLine ?? `${t("Loaded")} ${roll.dateLoaded}`}
       </div>
       <div className="progress-label" style={{ marginTop: 10 }}>
         <span>{roll.frames.length ? `${roll.frames.length} ${t("frames")} · ${keepers} ${t("keepers")}` : t("no scans yet")}</span>
@@ -99,7 +92,7 @@ export default function RollsScreen() {
     <>
       <div className="topbar">
         <div>
-          <h1>Rolls</h1>
+          <h1>{t("Rolls")}</h1>
           <div className="sub">{rolls?.length ?? 0} {t("rolls in vault")}</div>
         </div>
         <div className="actions">
@@ -114,15 +107,16 @@ export default function RollsScreen() {
             className={`chip${filter === status ? " on" : ""}`}
             onClick={() => setFilter(status)}
           >
-            {status === "all" ? t("All") : t(STATUS_LABEL[status])} · {counts.get(status) ?? 0}
+            {status === "all" ? t("All") : rollStatusText(status)} · {counts.get(status) ?? 0}
           </button>
         ))}
       </div>
 
       {visible.length === 0 ? (
         <div className="panel empty-state">
-          No rolls{filter === "all" ? " yet" : ` in "${STATUS_LABEL[filter as RollStatus]}"`}.
-          {filter === "all" ? " Create one when you load film into a camera." : ""}
+          {filter === "all"
+            ? `${t("No rolls yet.")} ${t("Create one when you load film into a camera.")}`
+            : `${t("No rolls in")} "${rollStatusText(filter as RollStatus)}".`}
         </div>
       ) : (
         <div className="card-grid">

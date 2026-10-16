@@ -8,16 +8,9 @@ import { repo } from "../../repo";
 import { stockLabel, BW_DEVELOPERS } from "../../stocks";
 import { buildContactSheetBase64 } from "../../utils/contactSheet";
 import { statusBadgeClass } from "./RollsScreen";
+import { rollStatusText } from "../../statusLabels";
 import { useT } from "../../i18n";
 import type { Frame, FrameGeometry, Roll } from "../../types";
-
-const STATUS_LABEL: Record<Roll["status"], string> = {
-  loaded: "Loaded",
-  shot: "Shot",
-  developed: "Developed",
-  scanned: "Scanned",
-  archived: "Archived",
-};
 
 function FrameStars({
   value,
@@ -63,6 +56,7 @@ function FrameImage({
   maxSide: number;
   variant: "cell" | "fit" | "lightbox";
 }) {
+  const t = useT();
   const [thumb, setThumb] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const geoKey = JSON.stringify(frame.geometry ?? null);
@@ -98,7 +92,7 @@ function FrameImage({
   }
   return (
     <div className={variant === "fit" ? "frame-placeholder tall" : "frame-placeholder"}>
-      {failed ? "no preview" : "…"}
+      {failed ? t("no preview") : "…"}
     </div>
   );
 }
@@ -163,7 +157,7 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       }
       onClose();
     } catch (error) {
-      window.alert(`Failed: ${error}`);
+      window.alert(`${t("Failed")}: ${error}`);
     } finally {
       setSaving(false);
     }
@@ -172,8 +166,8 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   return (
     <Modal title={`${t("Development")} — Roll #${String(roll.number).padStart(3, "0")}`} onClose={onClose}>
       <div className="seg" style={{ marginBottom: 14 }}>
-        <span className={kind === "self" ? "on" : ""} onClick={() => setKind("self")}>Self-developed</span>
-        <span className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")}>Lab</span>
+        <span className={kind === "self" ? "on" : ""} onClick={() => setKind("self")}>{t("Self-developed")}</span>
+        <span className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")}>{t("Lab")}</span>
       </div>
       {kind === "self" ? (
         <div className="form-grid">
@@ -216,7 +210,7 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
         </div>
       )}
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
           {saving ? t("Saving…") : t("Mark developed")}
         </button>
@@ -238,7 +232,7 @@ function ArchiveModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       await archiveRoll(roll.id, binder.trim(), page.trim());
       onClose();
     } catch (error) {
-      window.alert(`Failed: ${error}`);
+      window.alert(`${t("Failed")}: ${error}`);
     } finally {
       setSaving(false);
     }
@@ -257,7 +251,7 @@ function ArchiveModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
         </label>
       </div>
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
           {saving ? t("Saving…") : t("Archive")}
         </button>
@@ -284,7 +278,7 @@ function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       const names = await invoke<string[]>("list_scan_files", { path: dir });
       setFiles(names);
     } catch (error) {
-      window.alert(`Failed to list folder: ${error}`);
+      window.alert(`${t("Failed to list folder")}: ${error}`);
     } finally {
       setBusy(false);
     }
@@ -305,7 +299,7 @@ function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       await importScans(roll.id, targetFolder, files);
       onClose();
     } catch (error) {
-      window.alert(`Failed to import: ${error}`);
+      window.alert(`${t("Failed to import")}: ${error}`);
     } finally {
       setBusy(false);
     }
@@ -315,13 +309,13 @@ function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
     <Modal title={t("Import scans")} onClose={onClose}>
       <p className="import-note">
         {importMode === "copy"
-          ? "Copy mode: files are duplicated into your vault (Scans\\roll-XXX) so it stays self-contained."
-          : "Reference mode: scans stay in place — FilmLogPro only links to the folder. Frames are numbered in filename order."}
+          ? t("Copy mode: files are duplicated into your vault (Scans\\roll-XXX) so it stays self-contained.")
+          : t("Reference mode: scans stay in place — FilmLogPro only links to the folder. Frames are numbered in filename order.")}
       </p>
       <div className="set-row" style={{ paddingLeft: 0, paddingRight: 0 }}>
         <div className="info">
-          <h4>Scan folder</h4>
-          <div className="desc">{folder || "No folder selected"}</div>
+          <h4>{t("Scan folder")}</h4>
+          <div className="desc">{folder || t("No folder selected")}</div>
         </div>
         <div className="control">
           <button className="btn" onClick={() => void pick()}>{t("Browse…")}</button>
@@ -329,12 +323,12 @@ function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       </div>
       {files && (
         <div className="import-count">
-          {files.length} image file{files.length === 1 ? "" : "s"} found
-          {files.length === 0 ? " — nothing to import" : ""}
+          {files.length === 1 ? t("1 image file found") : `${files.length} ${t("image files found")}`}
+          {files.length === 0 ? ` — ${t("nothing to import")}` : ""}
         </div>
       )}
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button
           className="btn primary"
           onClick={() => void submit()}
@@ -365,7 +359,7 @@ function DefaultsModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       });
       onClose();
     } catch (error) {
-      window.alert(`Failed: ${error}`);
+      window.alert(`${t("Failed")}: ${error}`);
     } finally {
       setSaving(false);
     }
@@ -374,8 +368,7 @@ function DefaultsModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   return (
     <Modal title={t("Roll exposure defaults")} onClose={onClose}>
       <p className="import-note">
-        Most shots on a roll share settings (zone focusing, locked-down daylight). Set the
-        defaults here — individual frames can override them.
+        {t("Most shots on a roll share settings (zone focusing, locked-down daylight). Set the defaults here — individual frames can override them.")}
       </p>
       <div className="form-grid">
         <label className="form-field">
@@ -388,7 +381,7 @@ function DefaultsModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
         </label>
       </div>
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
           {saving ? t("Saving…") : t("Save defaults")}
         </button>
@@ -440,7 +433,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
     if (targets.length === 0) return;
     if (
       !window.confirm(
-        `Write XMP sidecar files for ${targets.length} frame${targets.length === 1 ? "" : "s"} next to the scans?\n\nExisting sidecars with the same name are overwritten. Lightroom and other tools read these automatically.`
+        `${t("Write XMP sidecar files for")} ${targets.length} ${targets.length === 1 ? t("frame") : t("frames")}.\n\n${t("Existing sidecars with the same name are overwritten. Lightroom and other tools read these automatically.")}`
       )
     ) {
       return;
@@ -458,9 +451,9 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         };
       });
       const count = await repo.writeXmpSidecars(files);
-      window.alert(`Wrote ${count} XMP sidecar file${count === 1 ? "" : "s"} next to the scans.`);
+      window.alert(`${t("XMP sidecars written")}: ${count}`);
     } catch (error) {
-      window.alert(`XMP export failed: ${error}`);
+      window.alert(`${t("XMP export failed")}: ${error}`);
     }
   };
 
@@ -477,11 +470,13 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
       await invoke("save_base64_file", { path, data: base64 });
       window.alert(
         skipped > 0
-          ? `Contact sheet saved. ${skipped} frame${skipped === 1 ? "" : "s"} had no preview (DNG/RAW or missing scans render as placeholders).`
-          : "Contact sheet saved."
+          ? skipped === 1
+            ? `${t("Contact sheet saved.")} ${t("1 frame had no preview (RAW or missing scans render as placeholders).")}`
+            : `${t("Contact sheet saved.")} ${skipped} ${t("frames had no preview (RAW or missing scans render as placeholders).")}`
+          : t("Contact sheet saved.")
       );
     } catch (error) {
-      window.alert(`PDF export failed: ${error}`);
+      window.alert(`${t("PDF export failed")}: ${error}`);
     } finally {
       setBusyPdf(false);
     }
@@ -517,9 +512,9 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         dest as string,
         geometryOf(frame)
       );
-      window.alert("Corrected JPEG saved next to the scan.");
+      window.alert(t("Corrected JPEG saved next to the scan."));
     } catch (error) {
-      window.alert(`Bake failed: ${error}`);
+      window.alert(`${t("Bake failed")}: ${error}`);
     }
   };
 
@@ -639,26 +634,26 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
     <>
       <div className="detail-head">
         <div className="crumb">
-          <span className="crumb-link" onClick={closeRoll} role="button">Rolls</span> / <b>#{String(roll.number).padStart(3, "0")}</b>
+          <span className="crumb-link" onClick={closeRoll} role="button">{t("Rolls")}</span> / <b>#{String(roll.number).padStart(3, "0")}</b>
         </div>
         <h1>
           Roll #{String(roll.number).padStart(3, "0")} — {stockLabel(roll.stockRef)}{" "}
-          <small>@ EI {roll.ei}{roll.pushStops !== 0 ? ` · ${roll.pushStops > 0 ? "+" : ""}${roll.pushStops} stop${Math.abs(roll.pushStops) > 1 ? "s" : ""}` : ""}</small>
+          <small>@ EI {roll.ei}{roll.pushStops !== 0 ? ` · ${roll.pushStops > 0 ? "+" : ""}${roll.pushStops} ${Math.abs(roll.pushStops) > 1 ? t("stops") : t("stop")}` : ""}</small>
         </h1>
         <div className="chips">
-          <span className={`badge ${statusBadgeClass(roll.status)}`}>{STATUS_LABEL[roll.status]}</span>
-      <span className="mchip">Camera <b>{camera?.name ?? "—"}</b></span>
-      <span className="mchip">Lens <b>{lens?.designation ?? "—"}</b></span>
-      <span className="mchip">Format <b>{roll.format}</b></span>
-          <span className="mchip">Loaded <b>{roll.dateLoaded}</b></span>
-          {roll.dateFinished && <span className="mchip">Finished <b>{roll.dateFinished}</b></span>}
-          {roll.location && <span className="mchip">Location <b>{roll.location}</b></span>}
-          {roll.dev && <span className="mchip">Dev <b>{[roll.dev.developer, roll.dev.dilution, roll.dev.tempC != null ? `${roll.dev.tempC}°C` : null, roll.dev.time].filter(Boolean).join(" · ")}</b></span>}
-          {roll.lab && <span className="mchip">Lab <b>{[roll.lab.labName, roll.lab.cost ? `€${roll.lab.cost}` : null].filter(Boolean).join(" · ")}</b></span>}
-          {roll.archive && <span className="mchip">Archive <b>Binder {roll.archive.binder} · Page {roll.archive.page}</b></span>}
+          <span className={`badge ${statusBadgeClass(roll.status)}`}>{rollStatusText(roll.status)}</span>
+      <span className="mchip">{t("Camera")} <b>{camera?.name ?? "—"}</b></span>
+      <span className="mchip">{t("Lens")} <b>{lens?.designation ?? "—"}</b></span>
+      <span className="mchip">{t("Format")} <b>{roll.format}</b></span>
+          <span className="mchip">{t("Loaded")} <b>{roll.dateLoaded}</b></span>
+          {roll.dateFinished && <span className="mchip">{t("Finished")} <b>{roll.dateFinished}</b></span>}
+          {roll.location && <span className="mchip">{t("Location")} <b>{roll.location}</b></span>}
+          {roll.dev && <span className="mchip">{t("Dev")} <b>{[roll.dev.developer, roll.dev.dilution, roll.dev.tempC != null ? `${roll.dev.tempC}°C` : null, roll.dev.time].filter(Boolean).join(" · ")}</b></span>}
+          {roll.lab && <span className="mchip">{t("Lab")} <b>{[roll.lab.labName, roll.lab.cost ? `€${roll.lab.cost}` : null].filter(Boolean).join(" · ")}</b></span>}
+          {roll.archive && <span className="mchip">{t("Archive")} <b>{t("Binder")} {roll.archive.binder} · {t("Page")} {roll.archive.page}</b></span>}
           {roll.defaultExposure && (
             <span className="mchip">
-              Defaults <b>{[roll.defaultExposure.aperture, roll.defaultExposure.shutter].filter(Boolean).join(" · ")}</b>
+              {t("Defaults")} <b>{[roll.defaultExposure.aperture, roll.defaultExposure.shutter].filter(Boolean).join(" · ")}</b>
             </span>
           )}
         </div>
@@ -682,20 +677,20 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         <button
           className="btn ghost"
           onClick={() => {
-            if (window.confirm(`Delete roll #${String(roll.number).padStart(3, "0")}? It moves to the vault Trash.`)) {
+            if (window.confirm(`${t("Delete roll")} #${String(roll.number).padStart(3, "0")}? ${t("It moves to the vault Trash.")}`)) {
               void deleteRoll(roll.id);
             }
           }}
         >
-          Delete roll
+          {t("Delete roll")}
         </button>
       </div>
 
       {roll.frames.length === 0 ? (
         <div className="panel empty-state">
           {roll.status === "developed"
-            ? "Developed — import your scans to build the contact sheet."
-            : "No scans imported yet."}
+            ? t("Developed — import your scans to build the contact sheet.")
+            : t("No scans imported yet.")}
         </div>
       ) : (
         <div className="strip">
@@ -713,7 +708,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           </div>
           <div className="sprockets" />
           <div className="strip-note">
-            {roll.frames.length} frames · {keepers} keepers · ★ rating · ⚑ keeper · J/K or ↑↓ move · 1–5 rate · 0 clear · X keeper
+            {roll.frames.length} {t("frames")} · {keepers} {t("keepers")} · ★ {t("rate with 1-5")} · ⚑ {t("toggle keeper with X")} · {t("move with J/K or arrows")}
           </div>
         </div>
       )}
@@ -724,7 +719,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
             <FrameImage roll={roll} frame={frame} maxSide={1600} variant="fit" />
           </div>
           <div className="frame-info">
-            <h3>Frame {frame.index}</h3>
+            <h3>{t("Frame")} {frame.index}</h3>
             <div className="kv">
               <span className="k">{t("Rating")}</span><FrameStars value={frame.rating} onChange={(v) => patchFrame({ rating: v })} />
               <span className="k">{t("Keeper")}</span>
@@ -738,9 +733,9 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
               </span>
               <span className="k">{t("Orientation")}</span>
               <span className="row-actions">
-                <button className="btn" title="Rotate left" onClick={() => rotateFrameBy(frame, -90)}>⟲</button>
-                <button className="btn" title="Rotate right" onClick={() => rotateFrameBy(frame, 90)}>⟳</button>
-                <button className="btn" title="Mirror horizontally" onClick={() => flipFrame(frame)}>⇔</button>
+                <button className="btn" title={t("Rotate left")} onClick={() => rotateFrameBy(frame, -90)}>⟲</button>
+                <button className="btn" title={t("Rotate right")} onClick={() => rotateFrameBy(frame, 90)}>⟳</button>
+                <button className="btn" title={t("Mirror horizontally")} onClick={() => flipFrame(frame)}>⇔</button>
                 {frame.geometry && (
                   <button className="btn ghost" onClick={() => patchFrame({ geometry: undefined })}>{t("Reset")}</button>
                 )}
@@ -750,33 +745,33 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
                 className="input"
                 value={frame.exposure?.aperture ?? ""}
                 onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), aperture: e.target.value.trim() || undefined } })}
-                placeholder={roll.defaultExposure?.aperture ? `${roll.defaultExposure.aperture} (default)` : "f/8"}
+                placeholder={roll.defaultExposure?.aperture ? `${roll.defaultExposure.aperture} (${t("default")})` : "f/8"}
               />
               <span className="k">{t("Shutter")}</span>
               <input
                 className="input"
                 value={frame.exposure?.shutter ?? ""}
                 onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), shutter: e.target.value.trim() || undefined } })}
-                placeholder={roll.defaultExposure?.shutter ? `${roll.defaultExposure.shutter} (default)` : "1/250"}
+                placeholder={roll.defaultExposure?.shutter ? `${roll.defaultExposure.shutter} (${t("default")})` : "1/250"}
               />
               <span className="k">{t("File")}</span><span>{frame.fileName ?? "—"}</span>
             </div>
             <label className="form-field">
-              <span>Tags (comma separated)</span>
+              <span>{t("Tags (comma separated)")}</span>
               <input
                 value={frame.tags.join(", ")}
                 onChange={(e) =>
                   patchFrame({ tags: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) })
                 }
-                placeholder="street, athens, rain"
+                placeholder={t("street, athens, rain")}
               />
             </label>
             <label className="form-field">
-              <span>Note</span>
+              <span>{t("Note")}</span>
               <input
                 value={frame.note ?? ""}
                 onChange={(e) => patchFrame({ note: e.target.value })}
-                placeholder="What happened in this frame?"
+                placeholder={t("What happened in this frame?")}
               />
             </label>
           </div>
@@ -820,18 +815,18 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
                   )}
                 </div>
                 <div className="lightbox-bar">
-                  <span className="lightbox-info">Drag a rectangle on the image, then apply.</span>
+                  <span className="lightbox-info">{t("Drag a rectangle on the image, then apply.")}</span>
                   <button className="btn primary" onClick={applyCrop} disabled={!cropRect}>
-                    Apply crop
+                    {t("Apply crop")}
                   </button>
                   <button className="btn" onClick={() => { setCropMode(false); setCropRect(null); }}>
-                    Cancel
+                    {t("Cancel")}
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <FrameImage roll={roll} frame={frame} maxSide={2048} variant="lightbox" />
+                <FrameImage roll={roll} frame={frame} maxSide={1600} variant="lightbox" />
                 <div className="lightbox-bar">
                   <button
                     className="btn"
@@ -842,34 +837,34 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
                   </button>
                   <button
                     className="btn"
-                    title="Rotate left"
+                    title={t("Rotate left")}
                     onClick={() => rotateFrameBy(frame, -90)}
                   >
                     ⟲
                   </button>
                   <button
                     className="btn"
-                    title="Rotate right"
+                    title={t("Rotate right")}
                     onClick={() => rotateFrameBy(frame, 90)}
                   >
                     ⟳
                   </button>
-                  <button className="btn" title="Mirror horizontally" onClick={() => flipFrame(frame)}>
+                  <button className="btn" title={t("Mirror horizontally")} onClick={() => flipFrame(frame)}>
                     ⇔
                   </button>
                   <button className="btn" onClick={() => setCropMode(true)}>{t("Crop")}</button>
                   {frame.geometry && (
                     <button
                       className="btn"
-                      title="Reset rotation, mirror and crop"
+                      title={t("Reset rotation, mirror and crop")}
                       onClick={() => patchFrame({ geometry: undefined })}
                     >
-                      Reset
+                      {t("Reset")}
                     </button>
                   )}
                   <span className="lightbox-info">
-                    Frame {frame.index} of {roll.frames.length} · <span className="stars">{FrameStarsText(frame.rating)}</span>
-                    {frame.keeper ? " · ⚑ keeper" : ""}
+                    {t("Frame")} {frame.index} {t("of")} {roll.frames.length} · <span className="stars">{FrameStarsText(frame.rating)}</span>
+                    {frame.keeper ? ` · ⚑ ${t("Keeper")}` : ""}
                   </span>
                   <button className="btn" onClick={() => void bakeFrame(frame)}>{t("Save corrected copy")}</button>
                   <button

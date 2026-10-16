@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
+const THUMB_CACHE_LIMIT = 400;
+
 const thumbCache = new Map<string, string>();
 
 export interface ThumbGeometry {
@@ -18,10 +20,93 @@ async function loadThumbnail(
   const crop = geo?.crop ?? null;
   const key = `${path}|${maxSide}|${rotate}|${flipH}|${crop ? JSON.stringify(crop) : ""}`;
   const hit = thumbCache.get(key);
-  if (hit) return hit;
+  if (hit) {
+    thumbCache.delete(key);
+    thumbCache.set(key, hit);
+    return hit;
+  }
   const data = await invoke<string>("frame_thumbnail", { path, maxSide, rotate, flipH, crop });
   thumbCache.set(key, data);
+  while (thumbCache.size > THUMB_CACHE_LIMIT) {
+    const oldest = thumbCache.keys().next().value;
+    if (oldest === undefined) break;
+    thumbCache.delete(oldest);
+  }
   return data;
+}
+
+type PendingWrite = {
+  snapshot: unknown;
+  timer: ReturnType<typeof setTimeout> | null;
+  listeners: { resolve: () => void; reject: (error: unknown) => void }[];
+};
+
+const pendingWrites = new Map<string, PendingWrite>();
+
+function settle(relPath: string, entry: PendingWrite, error?: unknown): void {
+  const listeners = entry.listeners;
+  entry.listeners = [];
+  if (pendingWrites.get(relPath) === entry) {
+    pendingWrites.delete(relPath);
+  }
+  for (const listener of listeners) {
+    if (error === undefined) listener.resolve();
+    else listener.reject(error);
+  }
+}
+
+async function drain(relPath: string, entry: PendingWrite): Promise<void> {
+  while (true) {
+    const snapshot = entry.snapshot;
+    try {
+      await invoke<void>("write_json", { relPath, value: snapshot });
+    } catch (error) {
+      settle(relPath, entry, error);
+      return;
+    }
+    if (entry.snapshot === snapshot) {
+      settle(relPath, entry);
+      return;
+    }
+  }
+}
+
+export function writeJsonQueued(relPath: string, value: unknown, coalesceMs = 200): Promise<void> {
+  let entry = pendingWrites.get(relPath);
+  if (!entry) {
+    entry = { snapshot: value, timer: null, listeners: [] };
+    pendingWrites.set(relPath, entry);
+  } else {
+    entry.snapshot = value;
+    if (entry.timer !== null) clearTimeout(entry.timer);
+  }
+  const target = entry;
+  return new Promise<void>((resolve, reject) => {
+    target.listeners.push({ resolve, reject });
+    target.timer = setTimeout(() => {
+      target.timer = null;
+      if (pendingWrites.get(relPath) === target) {
+        void drain(relPath, target);
+      }
+    }, coalesceMs);
+  });
+}
+
+export async function flushQueuedWrites(relPath?: string): Promise<void> {
+  if (relPath === undefined) {
+    await Promise.all([...pendingWrites.keys()].map((key) => flushQueuedWrites(key)));
+    return;
+  }
+  const entry = pendingWrites.get(relPath);
+  if (!entry) return;
+  if (entry.timer !== null) {
+    clearTimeout(entry.timer);
+    entry.timer = null;
+    void drain(relPath, entry);
+  }
+  await new Promise<void>((resolve, reject) => {
+    entry.listeners.push({ resolve, reject });
+  });
 }
 
 export const repo = {

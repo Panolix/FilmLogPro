@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { STOCKS, stockById, stockLabel } from "../../stocks";
+import { useT } from "../../i18n";
 import type { Roll } from "../../types";
 
 interface RollFormModalProps {
@@ -10,8 +11,8 @@ interface RollFormModalProps {
 }
 
 export default function RollFormModal({ initial, onClose }: RollFormModalProps) {
+  const t = useT();
   const gear = useStore((s) => s.gear);
-  const rolls = useStore((s) => s.rolls);
   const createRoll = useStore((s) => s.createRoll);
   const updateRoll = useStore((s) => s.updateRoll);
 
@@ -39,18 +40,6 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
   };
 
   const submit = async () => {
-    const camera = (gear?.cameras ?? []).find((c) => c.id === cameraId);
-    if (camera) {
-      const loadedElsewhere = (rolls ?? []).find(
-        (r) => r.cameraId === camera.id && r.status === "loaded" && r.id !== initial?.id
-      );
-      if (loadedElsewhere) {
-        window.alert(
-          `${camera.name} already has roll #${String(loadedElsewhere.number).padStart(3, "0")} loaded.\nMark that roll as fully shot first, or pick another body — a camera can only hold one roll at a time.`
-        );
-        return;
-      }
-    }
     setSaving(true);
     try {
       const patch = {
@@ -73,17 +62,18 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
       }
       onClose();
     } catch (error) {
-      window.alert(`Failed to save roll: ${error}`);
+      const message = error instanceof Error ? error.message : String(error);
+      window.alert(`${t("Failed to save roll")}: ${message}`);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title={initial ? `Edit roll #${String(initial.number).padStart(3, "0")}` : "New roll"} onClose={onClose}>
+    <Modal title={initial ? `${t("Edit roll")} #${String(initial.number).padStart(3, "0")}` : t("New roll")} onClose={onClose}>
       <div className="form-grid">
         <label className="form-field">
-          <span>Film stock</span>
+          <span>{t("Film stock")}</span>
           <select value={stockRef} onChange={(e) => pickStock(e.target.value)}>
             {STOCKS.map((s) => (
               <option key={s.id} value={s.id}>
@@ -93,67 +83,67 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
           </select>
         </label>
         <label className="form-field">
-          <span>Exposure index (EI)</span>
+          <span>{t("Exposure index (EI)")}</span>
           <input type="number" value={ei} onChange={(e) => setEi(e.target.value)} />
         </label>
         <label className="form-field">
-          <span>Camera</span>
+          <span>{t("Camera")}</span>
           <select value={cameraId} onChange={(e) => setCameraId(e.target.value)}>
-            <option value="">— not assigned —</option>
+            <option value="">{t("— not assigned —")}</option>
             {(gear?.cameras ?? []).map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </select>
         </label>
         <label className="form-field">
-          <span>Format</span>
+          <span>{t("Format")}</span>
           <select value={format} onChange={(e) => setFormat(e.target.value)}>
             <option value="135">135 (35mm)</option>
             <option value="120">120 (medium format)</option>
           </select>
         </label>
         <label className="form-field">
-          <span>Lens</span>
+          <span>{t("Lens")}</span>
           <select value={lensId} onChange={(e) => setLensId(e.target.value)}>
-            <option value="">— not assigned —</option>
+            <option value="">{t("— not assigned —")}</option>
             {(gear?.lenses ?? []).map((l) => (
               <option key={l.id} value={l.id}>{l.designation}</option>
             ))}
           </select>
         </label>
         <label className="form-field">
-          <span>Push / pull</span>
+          <span>{t("Push / pull")}</span>
           <select value={pushStops} onChange={(e) => setPushStops(e.target.value)}>
             {[-3, -2, -1, 0, 1, 2, 3].map((n) => (
               <option key={n} value={n}>
-                {n === 0 ? "Box speed" : `${n > 0 ? "+" : ""}${n} stop${Math.abs(n) > 1 ? "s" : ""}`}
+                {n === 0 ? t("Box speed") : `${n > 0 ? "+" : ""}${n} ${Math.abs(n) > 1 ? t("stops") : t("stop")}`}
               </option>
             ))}
           </select>
         </label>
         <label className="form-field">
-          <span>Date loaded</span>
+          <span>{t("Date loaded")}</span>
           <input type="date" value={dateLoaded} onChange={(e) => setDateLoaded(e.target.value)} />
         </label>
         {initial && (
           <label className="form-field">
-            <span>Date finished</span>
+            <span>{t("Date finished")}</span>
             <input type="date" value={dateFinished} onChange={(e) => setDateFinished(e.target.value)} />
           </label>
         )}
         <label className="form-field span-2">
-          <span>Location (optional)</span>
-          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Athens" />
+          <span>{t("Location (optional)")}</span>
+          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder={t("e.g. Athens")} />
         </label>
         <label className="form-field span-2">
-          <span>Roll notes (optional)</span>
-          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Context for the whole roll" />
+          <span>{t("Roll notes (optional)")}</span>
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("Context for the whole roll")} />
         </label>
       </div>
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
-          {saving ? "Saving…" : initial ? "Save changes" : "Create roll"}
+          {saving ? t("Saving…") : initial ? t("Save changes") : t("Create roll")}
         </button>
       </div>
     </Modal>

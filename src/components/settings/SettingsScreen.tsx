@@ -153,9 +153,9 @@ export default function SettingsScreen() {
     setBusy("backup");
     try {
       const path = await backupVault();
-      window.alert(`Backup written to:\n${path}`);
+      window.alert(`${t("Backup written to")}:\n${path}`);
     } catch (error) {
-      window.alert(`Backup failed: ${error}`);
+      window.alert(`${t("Backup failed")}: ${error}`);
     } finally {
       setBusy(null);
     }
@@ -165,7 +165,7 @@ export default function SettingsScreen() {
     try {
       if (vaultInfo?.path) await revealItemInDir(vaultInfo.path);
     } catch (error) {
-      window.alert(`Could not reveal folder: ${error}`);
+      window.alert(`${t("Could not reveal folder")}: ${error}`);
     }
   };
 
@@ -224,9 +224,9 @@ export default function SettingsScreen() {
     if (!path) return;
     try {
       await invoke("save_text_file", { path, contents: csv });
-      window.alert(`CSV exported to:\n${path}`);
+      window.alert(`${t("CSV exported to")}:\n${path}`);
     } catch (error) {
-      window.alert(`Export failed: ${error}`);
+      window.alert(`${t("Export failed")}: ${error}`);
     }
   };
 
@@ -259,14 +259,14 @@ export default function SettingsScreen() {
             <div className="set-row">
               <div className="info">
                 <h4>{t("Backup")}</h4>
-                <div className="desc">Copies every vault JSON file into .filmlogpro\backups\ — scans are never copied.</div>
+                <div className="desc">{t("Copies every vault JSON file into .filmlogpro\\backups\\ — scans are never copied.")}</div>
               </div>
               <div className="control">
                 <select
                   className="input"
                   value={autoBackup}
                   onChange={(e) => void setAutoBackup(e.target.value as "off" | "daily" | "weekly")}
-                  title="Automatic backup on app start, when the last one is older than the interval"
+                  title={t("Automatic backup on app start, when the last one is older than the interval")}
                 >
                   <option value="off">{t("Auto: off")}</option>
                   <option value="daily">{t("Auto: daily")}</option>
@@ -285,7 +285,7 @@ export default function SettingsScreen() {
             <div className="set-row">
               <div className="info">
                 <h4>{t("Accent color")}</h4>
-                <div className="desc">Highlights, active states, progress bars.</div>
+                <div className="desc">{t("Highlights, active states, progress bars.")}</div>
               </div>
               <div className="control">
                 {ACCENTS.map((a) => (
@@ -303,7 +303,7 @@ export default function SettingsScreen() {
             <div className="set-row">
               <div className="info">
                 <h4>{t("Theme")}</h4>
-                <div className="desc">The filmstrip stays dark in light mode — like a contact sheet on paper.</div>
+                <div className="desc">{t("The filmstrip stays dark in light mode — like a contact sheet on paper.")}</div>
               </div>
               <div className="control">
                 <div className="seg">
@@ -316,7 +316,7 @@ export default function SettingsScreen() {
             <div className="set-row">
               <div className="info">
                 <h4>{t("Density")}</h4>
-                <div className="desc">Compact tightens paddings to show more per screen.</div>
+                <div className="desc">{t("Compact tightens paddings to show more per screen.")}</div>
               </div>
               <div className="control">
                 <div className="seg">
@@ -344,7 +344,7 @@ export default function SettingsScreen() {
             <div className="set-row">
               <div className="info">
                 <h4>{t("Import mode")}</h4>
-                <div className="desc">How scans on disk relate to your vault.</div>
+                <div className="desc">{t("How scans on disk relate to your vault.")}</div>
               </div>
               <div className="control radio-col" style={{ minWidth: 260 }}>
                 <div
@@ -355,7 +355,7 @@ export default function SettingsScreen() {
                   <i />
                   <div>
                     <div className="t">{t("Reference in place")}</div>
-                    <div className="d">Link to your existing scan folders — nothing is copied or moved. Light vault.</div>
+                    <div className="d">{t("Link to your existing scan folders — nothing is copied or moved. Light vault.")}</div>
                   </div>
                 </div>
                 <div
@@ -366,7 +366,7 @@ export default function SettingsScreen() {
                   <i />
                   <div>
                     <div className="t">{t("Copy into vault")}</div>
-                    <div className="d">Duplicates scans into Vault\Scans\roll-XXX\ on import — self-contained vault, larger backups.</div>
+                    <div className="d">{t("Duplicates scans into Vault\\Scans\\roll-XXX\\ on import — self-contained vault, larger backups.")}</div>
                   </div>
                 </div>
               </div>
@@ -380,7 +380,7 @@ export default function SettingsScreen() {
             <div className="set-row">
               <div className="info">
                 <h4>{t("Export")}</h4>
-                <div className="desc">Full JSON bundle or flat CSV of all rolls.</div>
+                <div className="desc">{t("Full JSON bundle or flat CSV of all rolls.")}</div>
               </div>
               <div className="control">
                 <ExportJsonModalButton />
@@ -391,7 +391,7 @@ export default function SettingsScreen() {
             <div className="set-row">
               <div className="info">
                 <h4>{t("Trash")}</h4>
-                <div className="desc">Deleted rolls and sessions are kept here until you restore or purge them.</div>
+                <div className="desc">{t("Deleted rolls and sessions are kept here until you restore or purge them.")}</div>
               </div>
               <div className="control">
                 <button className="btn" onClick={() => setTrashOpen(true)}>{t("Browse Trash…")}</button>
@@ -400,7 +400,7 @@ export default function SettingsScreen() {
             <div className="set-row">
               <div className="info">
                 <h4>{t("Danger zone")}</h4>
-                <div className="desc">Rebuilding the vault index lands in a later phase. Vault files are never touched automatically.</div>
+                <div className="desc">{t("Rebuilding the vault index lands in a later phase. Vault files are never touched automatically.")}</div>
               </div>
             </div>
           </div>
@@ -410,7 +410,7 @@ export default function SettingsScreen() {
             <div className="kv">
               <span className="k">{t("Version")}</span><span>{appVersion ?? "—"}</span>
               <span className="k">{t("License")}</span><span>CC BY-NC 4.0 · © 2026 Panagiotis Smponias</span>
-              <span className="k">{t("Data")}</span><span>Local-first JSON vault — no accounts, no cloud</span>
+              <span className="k">{t("Data")}</span><span>{t("Local-first JSON vault — no accounts, no cloud")}</span>
             </div>
           </div>
         </div>

@@ -2,7 +2,9 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { load } from "@tauri-apps/plugin-store";
-import { repo, newId } from "./repo";
+import { repo, newId, flushQueuedWrites, writeJsonQueued } from "./repo";
+import { mergeFrames } from "./utils/frames";
+import { tGlobal } from "./i18n";
 import { stockLabel } from "./stocks";
 import type {
   Camera,
@@ -30,6 +32,7 @@ type AutoBackupSetting = "off" | "daily" | "weekly";
 
 const mql = window.matchMedia("(prefers-color-scheme: light)");
 let mqlBound = false;
+let backupTimerBound = false;
 
 const EMPTY_GEAR: GearData = { cameras: [], lenses: [], maintenance: [] };
 const EMPTY_CHEMISTRY: ChemistryData = { filmStock: [], chemistry: [], shoppingList: [] };
@@ -192,6 +195,38 @@ async function snapshotData(file: string, data: unknown): Promise<void> {
   }
 }
 
+async function maybeAutoBackup(setting: AutoBackupSetting): Promise<void> {
+  if (setting !== "daily" && setting !== "weekly") return;
+  try {
+    const backups = await repo.listBackups();
+    const latest = backups.reduce((max, b) => Math.max(max, b.created_ms), 0);
+    const intervalMs = (setting === "daily" ? 1 : 7) * 24 * 3600 * 1000;
+    if (Date.now() - latest > intervalMs) {
+      await flushQueuedWrites();
+      await repo.backupVault();
+    }
+  } catch {
+    return;
+  }
+}
+
+function cameraConflict(
+  rolls: Roll[],
+  cameraId: string | undefined,
+  excludeId?: string
+): Roll | undefined {
+  if (!cameraId) return undefined;
+  return rolls.find(
+    (r) => r.cameraId === cameraId && r.status === "loaded" && r.id !== excludeId
+  );
+}
+
+function busyCameraError(roll: Roll): Error {
+  return new Error(
+    `${tGlobal("Camera already has roll")} #${String(roll.number).padStart(3, "0")} ${tGlobal("loaded").toLowerCase()}`
+  );
+}
+
 function applyTheme(theme: ThemeSetting, accent: string) {
   const effective = theme === "system" ? (mql.matches ? "light" : "dark") : theme;
   if (effective === "light") {
@@ -242,6 +277,7 @@ export const useStore = create<AppState>((set, get) => ({
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
 
   reloadData: async () => {
+    await flushQueuedWrites();
     const [gear, rolls, sessions, chemistry] = await Promise.all([
       repo.readJson<GearData>(GEAR_FILE),
       loadJsonList<Roll>("Rolls", (r) => (r as Roll).number),
@@ -376,16 +412,13 @@ export const useStore = create<AppState>((set, get) => ({
           return;
         }
         if (autoBackup === "daily" || autoBackup === "weekly") {
-          try {
-            const backups = await repo.listBackups();
-            const latest = backups.reduce((max, b) => Math.max(max, b.created_ms), 0);
-            const intervalMs = (autoBackup === "daily" ? 1 : 7) * 24 * 3600 * 1000;
-            if (Date.now() - latest > intervalMs) {
-              await repo.backupVault();
-            }
-          } catch {
-            return;
-          }
+          await maybeAutoBackup(autoBackup);
+        }
+        if (!backupTimerBound) {
+          backupTimerBound = true;
+          window.setInterval(() => {
+            void maybeAutoBackup(get().autoBackup);
+          }, 3600 * 1000);
         }
         return;
       }
@@ -403,6 +436,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   switchVault: async (path) => {
+    await flushQueuedWrites();
     const info = await initVault(path);
     const data = await loadVaultData();
     set({
@@ -423,11 +457,14 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 
-  backupVault: async () => repo.backupVault(),
+  backupVault: async () => {
+    await flushQueuedWrites();
+    return repo.backupVault();
+  },
 
   saveGear: async (next) => {
-    await repo.writeJson(GEAR_FILE, next);
     set({ gear: next });
+    await writeJsonQueued(GEAR_FILE, next, 200);
   },
 
   addCamera: async (data) => {
@@ -490,6 +527,8 @@ export const useStore = create<AppState>((set, get) => ({
 
   createRoll: async (data) => {
     const existing = get().rolls ?? [];
+    const conflict = cameraConflict(existing, data.cameraId);
+    if (conflict) throw busyCameraError(conflict);
     const roll: Roll = {
       id: newId(),
       number: existing.reduce((m, r) => Math.max(m, r.number), 0) + 1,
@@ -514,11 +553,16 @@ export const useStore = create<AppState>((set, get) => ({
     const next = current.map((r) => (r.id === id ? { ...r, ...patch } : r));
     const updated = next.find((r) => r.id === id);
     if (!updated) return;
-    await repo.writeJson(rollPath(id), updated);
+    if (patch.cameraId !== undefined) {
+      const conflict = cameraConflict(next, updated.cameraId, id);
+      if (conflict) throw busyCameraError(conflict);
+    }
     set({ rolls: next });
+    await writeJsonQueued(rollPath(id), updated, 250);
   },
 
   deleteRoll: async (id) => {
+    await flushQueuedWrites(rollPath(id));
     await repo.trashFile(rollPath(id));
     const current = get().rolls ?? [];
     set({ rolls: current.filter((r) => r.id !== id) });
@@ -541,19 +585,7 @@ export const useStore = create<AppState>((set, get) => ({
   importScans: async (id, folder, fileNames) => {
     const roll = (get().rolls ?? []).find((r) => r.id === id);
     if (!roll) return;
-    const previous = new Map(roll.frames.map((f) => [f.fileName, f]));
-    const frames = fileNames.map((fileName, i) => {
-      const old = previous.get(fileName);
-      return {
-        index: i + 1,
-        fileName,
-        rating: old?.rating ?? 0,
-        keeper: old?.keeper ?? false,
-        tags: old?.tags ?? ([] as string[]),
-        note: old?.note,
-        exposure: old?.exposure,
-      };
-    });
+    const frames = mergeFrames(roll.frames, fileNames);
     await get().updateRoll(id, { scanFolder: folder, frames, status: "scanned" });
   },
 
@@ -626,6 +658,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   deleteSession: async (id) => {
+    await flushQueuedWrites(sessionPath(id));
     await repo.trashFile(sessionPath(id));
     const current = get().sessions ?? [];
     set({ sessions: current.filter((s) => s.id !== id) });
@@ -669,8 +702,8 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   setChemistry: async (next) => {
-    await repo.writeJson(CHEMISTRY_FILE, next);
     set({ chemistry: next });
+    await writeJsonQueued(CHEMISTRY_FILE, next, 200);
   },
 
   addChemistryItem: async (data) => {

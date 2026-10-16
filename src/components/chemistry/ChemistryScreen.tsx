@@ -3,22 +3,16 @@ import Modal from "../Modal";
 import { useStore } from "../../store";
 import { STOCKS, stockLabel } from "../../stocks";
 import { useT } from "../../i18n";
+import { capacityText, chemistryKindText, storageText } from "../../statusLabels";
 import type { ChemistryData, ChemistryItem, ChemistryKind } from "../../types";
 
-const KINDS: { value: ChemistryKind; label: string }[] = [
-  { value: "bw-dev", label: "B&W developer" },
-  { value: "color-kit", label: "Color kit" },
-  { value: "fixer", label: "Fixer" },
-  { value: "wetting", label: "Wetting agent" },
-  { value: "stop", label: "Stop bath" },
-  { value: "other", label: "Other" },
-];
+const KINDS: ChemistryKind[] = ["bw-dev", "color-kit", "fixer", "wetting", "stop", "other"];
 
 function capacityStatus(item: ChemistryItem): { label: string; cls: string } | null {
   if (item.capacityRolls == null || item.capacityRolls <= 0) return null;
-  if (item.usedRolls >= item.capacityRolls) return { label: "Exhausted", cls: "res-bad" };
-  if (item.usedRolls >= item.capacityRolls * 0.75) return { label: "Watch", cls: "res-warn" };
-  return { label: "Active", cls: "res-good" };
+  if (item.usedRolls >= item.capacityRolls) return { label: capacityText("exhausted"), cls: "res-bad" };
+  if (item.usedRolls >= item.capacityRolls * 0.75) return { label: capacityText("watch"), cls: "res-warn" };
+  return { label: capacityText("active"), cls: "res-good" };
 }
 
 function AddChemistryModal({ onClose }: { onClose: () => void }) {
@@ -47,46 +41,46 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
     } catch (error) {
-      window.alert(`Failed: ${error}`);
+      window.alert(`${t("Failed")}: ${error}`);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="Add chemistry" onClose={onClose}>
+    <Modal title={t("Add chemistry")} onClose={onClose}>
       <div className="form-grid">
         <label className="form-field span-2">
-          <span>Name (must match Dev log developer for auto-counting)</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="e.g. D-76 1+1" />
+          <span>{t("Name (must match Dev log developer for auto-counting)")}</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder={t("e.g. D-76 1+1")} />
         </label>
         <label className="form-field">
-          <span>Type</span>
+          <span>{t("Type")}</span>
           <select value={kind} onChange={(e) => setKind(e.target.value as ChemistryKind)}>
             {KINDS.map((k) => (
-              <option key={k.value} value={k.value}>{k.label}</option>
+              <option key={k} value={k}>{chemistryKindText(k)}</option>
             ))}
           </select>
         </label>
         <label className="form-field">
-          <span>Mixed / opened</span>
+          <span>{t("Mixed / opened")}</span>
           <input type="date" value={mixedDate} onChange={(e) => setMixedDate(e.target.value)} />
         </label>
         <label className="form-field">
-          <span>Dilution</span>
+          <span>{t("Dilution")}</span>
           <input value={dilution} onChange={(e) => setDilution(e.target.value)} placeholder="1+1" />
         </label>
         <label className="form-field">
-          <span>Capacity (rolls)</span>
+          <span>{t("Capacity (rolls)")}</span>
           <input type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
         </label>
         <label className="form-field">
-          <span>Cost per roll (€, optional)</span>
+          <span>{t("Cost per roll (€, optional)")}</span>
           <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
         </label>
       </div>
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving || !name.trim()}>
           {saving ? t("Saving…") : t("Add")}
         </button>
@@ -117,17 +111,17 @@ function AddStockModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
     } catch (error) {
-      window.alert(`Failed: ${error}`);
+      window.alert(`${t("Failed")}: ${error}`);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="Add film to stock" onClose={onClose}>
+    <Modal title={t("Add film to stock")} onClose={onClose}>
       <div className="form-grid">
         <label className="form-field span-2">
-          <span>Film stock</span>
+          <span>{t("Film stock")}</span>
           <select value={stockRef} onChange={(e) => setStockRef(e.target.value)}>
             {STOCKS.map((s) => (
               <option key={s.id} value={s.id}>{stockLabel(s.id)}</option>
@@ -135,28 +129,28 @@ function AddStockModal({ onClose }: { onClose: () => void }) {
           </select>
         </label>
         <label className="form-field">
-          <span>Rolls left</span>
+          <span>{t("Rolls left")}</span>
           <input type="number" value={rollsLeft} onChange={(e) => setRollsLeft(e.target.value)} />
         </label>
         <label className="form-field">
-          <span>Expiry</span>
+          <span>{t("Expiry")}</span>
           <input value={expiry} onChange={(e) => setExpiry(e.target.value)} placeholder="04/2028" />
         </label>
         <label className="form-field">
-          <span>Storage</span>
+          <span>{t("Storage")}</span>
           <select value={storage} onChange={(e) => setStorage(e.target.value as "freezer" | "fridge" | "shelf")}>
-            <option value="freezer">Freezer</option>
-            <option value="fridge">Fridge</option>
-            <option value="shelf">Shelf</option>
+            <option value="freezer">{storageText("freezer")}</option>
+            <option value="fridge">{storageText("fridge")}</option>
+            <option value="shelf">{storageText("shelf")}</option>
           </select>
         </label>
         <label className="form-field">
-          <span>Price per roll (€, optional)</span>
+          <span>{t("Price per roll (€, optional)")}</span>
           <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
         </label>
       </div>
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
           {saving ? t("Saving…") : t("Add")}
         </button>
@@ -190,46 +184,46 @@ function EditChemistryModal({ item, onClose }: { item: ChemistryItem; onClose: (
       });
       onClose();
     } catch (error) {
-      window.alert(`Failed: ${error}`);
+      window.alert(`${t("Failed")}: ${error}`);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="Edit chemistry" onClose={onClose}>
+    <Modal title={t("Edit chemistry")} onClose={onClose}>
       <div className="form-grid">
         <label className="form-field span-2">
-          <span>Name (must match Dev log developer for auto-counting)</span>
+          <span>{t("Name (must match Dev log developer for auto-counting)")}</span>
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="form-field">
-          <span>Type</span>
+          <span>{t("Type")}</span>
           <select value={kind} onChange={(e) => setKind(e.target.value as ChemistryKind)}>
             {KINDS.map((k) => (
-              <option key={k.value} value={k.value}>{k.label}</option>
+              <option key={k} value={k}>{chemistryKindText(k)}</option>
             ))}
           </select>
         </label>
         <label className="form-field">
-          <span>Mixed / opened</span>
+          <span>{t("Mixed / opened")}</span>
           <input type="date" value={mixedDate} onChange={(e) => setMixedDate(e.target.value)} />
         </label>
         <label className="form-field">
-          <span>Dilution</span>
+          <span>{t("Dilution")}</span>
           <input value={dilution} onChange={(e) => setDilution(e.target.value)} />
         </label>
         <label className="form-field">
-          <span>Capacity (rolls)</span>
+          <span>{t("Capacity (rolls)")}</span>
           <input type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
         </label>
         <label className="form-field">
-          <span>Cost per roll (€, optional)</span>
+          <span>{t("Cost per roll (€, optional)")}</span>
           <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
         </label>
       </div>
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving || !name.trim()}>
           {saving ? t("Saving…") : t("Save changes")}
         </button>
@@ -264,38 +258,38 @@ function EditStockModal({
       });
       onClose();
     } catch (error) {
-      window.alert(`Failed: ${error}`);
+      window.alert(`${t("Failed")}: ${error}`);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal title={`Edit stock — ${stockLabel(entry.stockRef)}`} onClose={onClose}>
+    <Modal title={`${t("Edit stock")} — ${stockLabel(entry.stockRef)}`} onClose={onClose}>
       <div className="form-grid">
         <label className="form-field">
-          <span>Rolls left</span>
+          <span>{t("Rolls left")}</span>
           <input type="number" value={rollsLeft} onChange={(e) => setRollsLeft(e.target.value)} />
         </label>
         <label className="form-field">
-          <span>Expiry</span>
+          <span>{t("Expiry")}</span>
           <input value={expiry} onChange={(e) => setExpiry(e.target.value)} placeholder="04/2028" />
         </label>
         <label className="form-field">
-          <span>Storage</span>
+          <span>{t("Storage")}</span>
           <select value={storage} onChange={(e) => setStorage(e.target.value as "freezer" | "fridge" | "shelf")}>
-            <option value="freezer">Freezer</option>
-            <option value="fridge">Fridge</option>
-            <option value="shelf">Shelf</option>
+            <option value="freezer">{storageText("freezer")}</option>
+            <option value="fridge">{storageText("fridge")}</option>
+            <option value="shelf">{storageText("shelf")}</option>
           </select>
         </label>
         <label className="form-field">
-          <span>Price per roll (€, optional)</span>
+          <span>{t("Price per roll (€, optional)")}</span>
           <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
         </label>
       </div>
       <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving}>
           {saving ? t("Saving…") : t("Save changes")}
         </button>
@@ -322,7 +316,7 @@ export default function ChemistryScreen() {
   const [shoppingInput, setShoppingInput] = useState("");
 
   if (!chemistry) {
-    return <div className="topbar"><div><h1>Chemistry</h1><div className="sub">Loading vault…</div></div></div>;
+    return <div className="topbar"><div><h1>{t("Chemistry")}</h1><div className="sub">{t("Loading vault…")}</div></div></div>;
   }
 
   const rollsInStock = chemistry.filmStock.reduce((n, f) => n + f.rollsLeft, 0);
@@ -358,14 +352,14 @@ export default function ChemistryScreen() {
         <div className="stat-card">
           <div className="label">{t("Reorder pending")}</div>
           <div className="value">{reorderCount}</div>
-          <div className="note">items on the shopping list</div>
+          <div className="note">{t("items on the shopping list")}</div>
         </div>
       </div>
 
       <section>
-        <div className="section-head"><h2>Film stock</h2></div>
+        <div className="section-head"><h2>{t("Film stock")}</h2></div>
         {chemistry.filmStock.length === 0 ? (
-          <div className="panel empty-state">No film in the inventory yet.</div>
+          <div className="panel empty-state">{t("No film in the inventory yet.")}</div>
         ) : (
           <div className="table-card">
             <table>
@@ -401,7 +395,7 @@ export default function ChemistryScreen() {
                         </span>
                       </td>
                       <td>{entry.expiry ?? "—"}</td>
-                      <td>{entry.storage}</td>
+                      <td>{storageText(entry.storage)}</td>
                       <td><span className={`res ${status.cls}`}>{status.label}</span></td>
                       <td>
                         <span className="row-actions">
@@ -420,11 +414,11 @@ export default function ChemistryScreen() {
 
       <section>
         <div className="section-head">
-          <h2>Chemistry</h2>
-          <span className="more">usage auto-counted from Dev log sessions (by name match)</span>
+          <h2>{t("Chemistry")}</h2>
+          <span className="more">{t("usage auto-counted from Dev log sessions (by name match)")}</span>
         </div>
         {chemistry.chemistry.length === 0 ? (
-          <div className="panel empty-state">No chemistry tracked yet.</div>
+          <div className="panel empty-state">{t("No chemistry tracked yet.")}</div>
         ) : (
           <div className="card-grid">
             {chemistry.chemistry.map((item) => {
@@ -436,23 +430,23 @@ export default function ChemistryScreen() {
                     <div>
                       <h3>{item.name}</h3>
                       <div className="meta">
-                        {KINDS.find((k) => k.value === item.kind)?.label}
-                        {item.mixedDate ? ` · mixed ${item.mixedDate}` : ""}
+                        {chemistryKindText(item.kind)}
+                        {item.mixedDate ? ` · ${t("mixed")} ${item.mixedDate}` : ""}
                         {item.dilution ? ` · ${item.dilution}` : ""}
                       </div>
                     </div>
-                    {status && <span className={`res ${status.cls}`}>{t(status.label)}</span>}
+                    {status && <span className={`res ${status.cls}`}>{status.label}</span>}
                   </div>
                   {item.capacityRolls ? (
                     <>
                       <div className="progress"><i style={{ width: `${pct}%` }} /></div>
                       <div className="progress-label">
-                        <span>{item.usedRolls} of ~{item.capacityRolls} rolls</span>
+                        <span>{item.usedRolls} {t("of")} ~{item.capacityRolls} {t("rolls")}</span>
                         <span>{pct}%</span>
                       </div>
                     </>
                   ) : (
-                    <div className="meta" style={{ marginTop: 8 }}>{item.usedRolls} rolls logged</div>
+                    <div className="meta" style={{ marginTop: 8 }}>{item.usedRolls} {t("rolls logged")}</div>
                   )}
                   <div className="btn-row" style={{ marginTop: 12 }}>
                     <button className="btn" onClick={() => void updateChemistryItem(item.id, { usedRolls: Math.max(0, item.usedRolls - 1) })}>−1</button>
@@ -475,7 +469,7 @@ export default function ChemistryScreen() {
               className="input wide"
               value={shoppingInput}
               onChange={(e) => setShoppingInput(e.target.value)}
-              placeholder="e.g. Portra 400 × 5"
+              placeholder={t("e.g. Portra 400 × 5")}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && shoppingInput.trim()) {
                   void addShoppingItem(shoppingInput.trim());
@@ -492,11 +486,11 @@ export default function ChemistryScreen() {
                 }
               }}
             >
-              Add
+              {t("Add")}
             </button>
           </div>
           {chemistry.shoppingList.length === 0 ? (
-            <div className="meta" style={{ marginTop: 10 }}>Nothing on the list.</div>
+            <div className="meta" style={{ marginTop: 10 }}>{t("Nothing on the list.")}</div>
           ) : (
             <div className="row-list" style={{ marginTop: 12 }}>
               {chemistry.shoppingList.map((item) => (

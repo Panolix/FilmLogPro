@@ -125,7 +125,7 @@ export default function StatsScreen() {
       <div className="topbar">
         <div>
           <h1>{t("Stats")}</h1>
-          <div className="sub">Derived from your vault — nothing entered twice</div>
+          <div className="sub">{t("Derived from your vault — nothing entered twice")}</div>
         </div>
       </div>
 

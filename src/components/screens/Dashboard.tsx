@@ -3,14 +3,7 @@ import { useStore } from "../../store";
 import { useT } from "../../i18n";
 import { stockById } from "../../stocks";
 import { statusBadgeClass } from "../rolls/RollsScreen";
-
-const STATUS_LABEL: Record<string, string> = {
-  loaded: "Shooting",
-  shot: "Awaiting dev",
-  developed: "To scan",
-  scanned: "Scanning",
-  archived: "Archived",
-};
+import { dashboardStatusText } from "../../statusLabels";
 
 export default function Dashboard() {
   const t = useT();
@@ -49,7 +42,7 @@ export default function Dashboard() {
       <div className="topbar">
         <div>
           <h1>{t("Dashboard")}</h1>
-          <div className="sub">Vault ready · {vaultInfo?.path}</div>
+          <div className="sub">{t("Vault ready")} · {vaultInfo?.path}</div>
         </div>
         <div className="actions">
           <button className="search" onClick={() => setPaletteOpen(true)}>
@@ -75,7 +68,7 @@ export default function Dashboard() {
         <div className="stat-card">
           <div className="label">{t("Keeper rate")}</div>
           <div className="value">{data.keeperRate != null ? `${data.keeperRate}%` : "—"}</div>
-          <div className="note">{data.keeperRate != null ? "of rated frames" : "rate some frames first"}</div>
+          <div className="note">{data.keeperRate != null ? t("of imported frames") : t("rate some frames first")}</div>
         </div>
       </div>
 
@@ -86,7 +79,7 @@ export default function Dashboard() {
             {data.alerts.map((alert) => (
               <div className="row-item" key={alert}>
                 <div className="grow"><div className="title">{alert}</div></div>
-                <span className="res res-warn">Watch</span>
+                <span className="res res-warn">{t("Watch")}</span>
               </div>
             ))}
           </div>
@@ -107,7 +100,7 @@ export default function Dashboard() {
                   </div>
                   <div className="sub">{cameraName(roll.cameraId)} · loaded {roll.dateLoaded}</div>
                 </div>
-                <span className={`badge ${statusBadgeClass(roll.status)}`}>{t(STATUS_LABEL[roll.status])}</span>
+                <span className={`badge ${statusBadgeClass(roll.status)}`}>{dashboardStatusText(roll.status)}</span>
                 <div className="right">{roll.frames.length ? `${roll.frames.length} ${t("frames")}` : t("no scans")}</div>
               </div>
             ))}
@@ -125,7 +118,7 @@ export default function Dashboard() {
               <div className="card" key={`${roll.id}-${frame.index}`} onClick={() => openRoll(roll.id)}>
                 <div className="card-top">
                   <div>
-                    <h3>Frame {frame.index} · Roll #{String(roll.number).padStart(3, "0")}</h3>
+                    <h3>{t("Frame")} {frame.index} · Roll #{String(roll.number).padStart(3, "0")}</h3>
                     <div className="meta">
                       {stockById(roll.stockRef).name}
                       {frame.tags.length ? ` · ${frame.tags.join(" · ")}` : ""}

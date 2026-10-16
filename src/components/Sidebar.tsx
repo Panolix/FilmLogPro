@@ -69,7 +69,7 @@ export default function Sidebar() {
       <nav>
         {renderItems(main)}
         <div className="nav-sep" />
-        <div className="nav-label">Workflow</div>
+        <div className="nav-label">{t("Workflow")}</div>
         {renderItems(workflow)}
         <div className="nav-sep" />
         <button
@@ -81,7 +81,7 @@ export default function Sidebar() {
         </button>
       </nav>
       <div className="vault">
-        <small>Vault</small>
+        <small>{t("Vault")}</small>
         <span>{vaultInfo?.path ?? "—"}</span>
       </div>
     </aside>

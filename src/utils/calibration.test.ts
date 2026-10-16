@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildCalibration,
+  formatDelta,
+  formatTime,
+  isTimeAdjusted,
+  parseTime,
+  type CalibrationRow,
+} from "./calibration";
+import type { DevSession } from "../types";
+
+function session(partial: Partial<DevSession> & { id: string; date: string }): DevSession {
+  return {
+    kind: "self",
+    developer: "D-76",
+    rolls: [],
+    results: [],
+    ...partial,
+  };
+}
+
+describe("parseTime", () => {
+  it("parses mm:ss", () => {
+    expect(parseTime("9:30")).toBe(570);
+    expect(parseTime("1:05")).toBe(65);
+  });
+
+  it("parses bare seconds", () => {
+    expect(parseTime("30")).toBe(30);
+  });
+
+  it("returns null for empty or invalid input", () => {
+    expect(parseTime(undefined)).toBeNull();
+    expect(parseTime("")).toBeNull();
+    expect(parseTime("9:xx")).toBeNull();
+    expect(parseTime("1:2:3")).toBeNull();
+  });
+});
+
+describe("isTimeAdjusted", () => {
+  const row = (stockTime: number | null, myTime: number | null): CalibrationRow => ({
+    key: "k",
+    stockName: "TMax",
+    developer: "D-76",
+    stockTime,
+    myTime,
+    sessions: 1,
+    latestVerdict: "spot-on",
+  });
+
+  it("is false within 5%", () => {
+    expect(isTimeAdjusted(row(600, 610))).toBe(false);
+    expect(isTimeAdjusted(row(60, 63))).toBe(false);
+  });
+
+  it("is true beyond 5%", () => {
+    expect(isTimeAdjusted(row(600, 640))).toBe(true);
+    expect(isTimeAdjusted(row(600, 560))).toBe(true);
+  });
+
+  it("is false when times are missing or stock time is zero", () => {
+    expect(isTimeAdjusted(row(null, 600))).toBe(false);
+    expect(isTimeAdjusted(row(600, null))).toBe(false);
+    expect(isTimeAdjusted(row(0, 600))).toBe(false);
+  });
+});
+
+describe("formatTime", () => {
+  it("formats seconds as m:ss", () => {
+    expect(formatTime(570)).toBe("9:30");
+    expect(formatTime(65)).toBe("1:05");
+    expect(formatTime(0)).toBe("0:00");
+  });
+
+  it("renders a placeholder for null", () => {
+    expect(formatTime(null)).toBe("—");
+  });
+});
+
+describe("formatDelta", () => {
+  const row = (stockTime: number | null, myTime: number | null): CalibrationRow => ({
+    key: "k",
+    stockName: "TMax",
+    developer: "D-76",
+    stockTime,
+    myTime,
+    sessions: 1,
+    latestVerdict: "spot-on",
+  });
+
+  it("formats signed percentages", () => {
+    expect(formatDelta(row(600, 630))).toBe("+5%");
+    expect(formatDelta(row(600, 570))).toBe("-5%");
+    expect(formatDelta(row(600, 600))).toBe("±0");
+  });
+
+  it("falls back to ±0 when times are missing", () => {
+    expect(formatDelta(row(null, 600))).toBe("±0");
+    expect(formatDelta(row(600, null))).toBe("±0");
+  });
+});
+
+describe("buildCalibration", () => {
+  it("aggregates self sessions per stock and developer", () => {
+    const sessions: DevSession[] = [
+      session({
+        id: "a",
+        date: "2026-01-01",
+        developer: "D-76",
+        stockTime: "9:00",
+        time: "9:30",
+        rolls: ["r1"],
+        results: [{ rollId: "r1", verdict: "thin" }],
+      }),
+      session({
+        id: "b",
+        date: "2026-02-01",
+        developer: "D-76",
+        stockTime: "9:00",
+        time: "10:30",
+        rolls: ["r2"],
+        results: [{ rollId: "r2", verdict: "dense" }],
+      }),
+    ];
+    const rows = buildCalibration(sessions, () => "TMax 400");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].sessions).toBe(2);
+    expect(rows[0].stockTime).toBe(540);
+    expect(rows[0].myTime).toBe(630);
+    expect(rows[0].latestVerdict).toBe("dense");
+  });
+
+  it("ignores lab sessions and keeps rows sorted by session count", () => {
+    const sessions: DevSession[] = [
+      session({
+        id: "lab",
+        date: "2026-01-01",
+        kind: "lab",
+        rolls: ["r1"],
+        results: [{ rollId: "r1", verdict: "lab-ok" }],
+      }),
+      session({
+        id: "self-1",
+        date: "2026-01-02",
+        developer: "HC-110",
+        stockTime: "8:00",
+        time: "8:00",
+        rolls: ["r2"],
+        results: [{ rollId: "r2", verdict: "spot-on" }],
+      }),
+      session({
+        id: "self-2",
+        date: "2026-01-03",
+        developer: "HC-110",
+        stockTime: "8:00",
+        time: "8:00",
+        rolls: ["r2", "r3"],
+        results: [
+          { rollId: "r2", verdict: "spot-on" },
+          { rollId: "r3", verdict: "thin" },
+        ],
+      }),
+    ];
+    const rows = buildCalibration(sessions, (id) => (id === "r2" ? "Tri-X" : "HP5"));
+    expect(rows).toHaveLength(2);
+    expect(rows[0].stockName).toBe("Tri-X");
+    expect(rows[0].sessions).toBe(2);
+    expect(rows[1].stockName).toBe("HP5");
+    expect(rows[1].sessions).toBe(1);
+  });
+});
