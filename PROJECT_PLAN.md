@@ -1,7 +1,7 @@
 # FilmLogPro — Project Plan & Savelog
 
 > Living document. Updated at every step. Sections: Vision / Architecture / Data model / Phases / Status log.
-> Last updated: 2026-10-11 (Phase 17 complete — v0.4.0: geometry, i18n infra, bundle import; DeepL fill pending user key)
+> Last updated: 2026-10-16 (Phase 18 complete — v0.5.0: reliability & polish pass; German coverage verified 0 missing)
 
 ---
 
@@ -230,6 +230,25 @@ Rules (carried over from TeacherPro experience):
     runtime stays 100% offline hardcoded)
   - Verified: `npm run build` green · `cargo test` 10/10 green
 
+- [x] **Phase 18 — v0.5: reliability & polish pass** ← *done*
+  - [x] Frontend write queue (`repo.ts`): per-file coalescing (`writeJsonQueued`), flush
+    (`flushQueuedWrites`), optimistic store updates — rapid frame edits never interleave
+  - [x] Atomic JSON writes in Rust: unique temp file + rename, temp cleanup on failure
+  - [x] RAW/DNG embedded-JPEG previews: largest embedded preview carved out (FFD8…FFD9) and served
+    through the normal thumbnail/cache pipeline (filmstrip, panel, lightbox, palette, PDF)
+  - [x] Housekeeping: thumb cache pruned beyond 5000 files (oldest by mtime), backups capped at 10
+  - [x] mtime in the thumbnail cache key; natural filename sort on scan import
+  - [x] Camera busy guard moved into the store (create + edit) with translated message
+  - [x] Calibration "adjusted" threshold now percentage-based (>5% of stock time, was raw seconds)
+  - [x] `safe_join` rejects backslashes; bundle import trashes replaced files; export version = app version
+  - [x] Frame merge preserves rating/keeper/tags/note/exposure/geometry on re-import
+  - [x] i18n: translator now extracts `tGlobal(` too; prune no-op fixed; 404/404 strings translated,
+    `--check` reports 0 missing; lightbox/contact-sheet sizes quantized to 1600
+  - [x] Frontend tests: vitest for `calibration.ts` + `frames.ts` (17 tests); CI on `main` now runs
+    `npm test` in addition to build + cargo test
+  - Verified: `npm run build` green · `cargo test` 17/17 green · `npm test` 17/17 green ·
+    `deepl-translator.js --check` 0 missing
+
 - [x] **Phase 12 — user-reported round 1** ← *done*
   - [x] Working light mode: token override block + filmstrip stays dark in light mode
     (contact-sheet-on-paper look); accent contrast handled (default amber swaps to a darker
@@ -402,3 +421,32 @@ Rules (carried over from TeacherPro experience):
   touched files (earlier "garbled text" was console rendering only).
 - Honest scaffolded-not-implemented list: Light theme, "Copy into vault" import mode, scheduled
   automatic backups, Danger-zone index rebuild. Everything else is functional.
+
+### 2026-10-16 — Phase 18 (v0.5) — reliability & polish pass
+- Frontend write race fixed for good: `src/repo.ts` now owns a per-file write queue
+  (`writeJsonQueued` with 200–250 ms coalescing, `flushQueuedWrites` before delete/vault-switch/
+  backup/bundle-import). The store applies optimistic updates and queues the write; rapid frame
+  edits collapse into a single disk write.
+- Rust writes are atomic (unique `json.<uuid>.tmp` + rename; temp cleaned up if the write fails) —
+  no more torn roll files on crash.
+- RAW/DNG reality solved: `extract_embedded_jpeg` carves the largest embedded JPEG (FFD8…FFD9) out
+  of a RAW container and feeds it through the regular thumbnail pipeline — real previews instead of
+  placeholders everywhere, including the contact-sheet PDF. Verified with a generated DNG test file.
+- Housekeeping automated: thumbnails pruned beyond 5000 files (oldest by mtime, cache key now
+  includes mtime), backups capped at the 10 newest; both covered by tests.
+- Fixes: natural sort for scan filenames (img2 < img10); calibration "adjusted" count is now
+  percentage-based (>5% of stock time — the old raw-seconds check flagged long dev times wrongly);
+  camera-busy guard centralized in the store (translated error); bundle import moves replaced files
+  to Trash instead of deleting; `safe_join` rejects backslash paths; `importScans` merges frames
+  per filename and preserves ratings/keepers/tags/notes/exposure/geometry.
+- i18n: `deepl-translator.js` now also extracts `tGlobal(` strings (status/verdict/label helpers),
+  its `--prune` no longer silently skips when nothing is missing, and the dictionary is back to
+  404/404 with 0 missing — hand-written German for all new keys. Extractor unescaping verified
+  against backslash-containing keys.
+- Frontend tests introduced: vitest (`npm test`) with `calibration.test.ts` (parse/format/percent
+  threshold) and `frames.test.ts` (merge semantics) — 17 tests. CI now runs on `main` pushes and
+  includes `npm test`.
+- Verified: `tsc` clean · `npm run build` green · `cargo test` 17/17 · `npm test` 17/17 ·
+  `deepl-translator.js --check` → 0 missing.
+- Known benign: two overlapping drains can write the same snapshot twice (idempotent content,
+  atomic rename) — optimization deferred.
