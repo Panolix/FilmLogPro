@@ -109,3 +109,16 @@ jobs:
           name: filmlogpro-${{ matrix.platform }}-${{ github.ref_name }}
           path: src-tauri/target/release/bundle/
           if-no-files-found: ignore
+
+  publish-release:
+    needs: publish-tauri
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          draft: false
+          prerelease: false
