@@ -6,7 +6,7 @@ version = 4
 name = "FilmLogPro"
 version = "0.5.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "image",
  "serde",
  "serde_json",
