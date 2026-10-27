@@ -42,6 +42,28 @@ type PendingWrite = {
 };
 
 const pendingWrites = new Map<string, PendingWrite>();
+const failedWrites = new Map<string, unknown>();
+let errorReported = false;
+let writeErrorHandler: ((relPath: string, error: unknown | null) => void) | null = null;
+
+export function setWriteErrorHandler(
+  handler: ((relPath: string, error: unknown | null) => void) | null
+): void {
+  writeErrorHandler = handler;
+}
+
+export async function retryFailedWrites(): Promise<void> {
+  const entries = [...failedWrites.entries()];
+  failedWrites.clear();
+  for (const [relPath, value] of entries) {
+    await writeJsonQueued(relPath, value, 0);
+  }
+}
+
+export function clearFailedWrites(): void {
+  failedWrites.clear();
+  errorReported = false;
+}
 
 function settle(relPath: string, entry: PendingWrite, error?: unknown): void {
   const listeners = entry.listeners;
@@ -60,7 +82,15 @@ async function drain(relPath: string, entry: PendingWrite): Promise<void> {
     const snapshot = entry.snapshot;
     try {
       await invoke<void>("write_json", { relPath, value: snapshot });
+      failedWrites.delete(relPath);
+      if (errorReported && failedWrites.size === 0) {
+        errorReported = false;
+        writeErrorHandler?.(relPath, null);
+      }
     } catch (error) {
+      failedWrites.set(relPath, entry.snapshot);
+      errorReported = true;
+      writeErrorHandler?.(relPath, error);
       settle(relPath, entry, error);
       return;
     }
@@ -72,6 +102,7 @@ async function drain(relPath: string, entry: PendingWrite): Promise<void> {
 }
 
 export function writeJsonQueued(relPath: string, value: unknown, coalesceMs = 200): Promise<void> {
+  failedWrites.delete(relPath);
   let entry = pendingWrites.get(relPath);
   if (!entry) {
     entry = { snapshot: value, timer: null, listeners: [] };
@@ -115,6 +146,7 @@ export const repo = {
     invoke<void>("write_json", { relPath, value }),
   listJson: (relDir: string) => invoke<string[]>("list_json", { relDir }),
   trashFile: (relPath: string) => invoke<void>("trash_file", { relPath }),
+  quarantineFile: (relPath: string) => invoke<string>("quarantine_file", { relPath }),
   backupVault: () => invoke<string>("backup_vault"),
   listScanFiles: (path: string) => invoke<string[]>("list_scan_files", { path }),
   saveTextFile: (path: string, contents: string) =>

@@ -122,6 +122,16 @@ nav .nav-link.active .nav-count { color: var(--accent); background: var(--accent
 
 .main { flex: 1; padding: 20px 36px 36px; max-width: 1280px; min-width: 0; overflow-y: auto; height: 100vh; margin-inline: auto; }
 
+.app-banner {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px; margin-bottom: 14px;
+    border: 1px solid var(--warning); background: rgba(255,152,0,.08);
+    border-radius: 10px; font-size: 12.5px;
+}
+.app-banner-danger { border-color: var(--red); background: rgba(244,67,54,.08); }
+.app-banner-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.app-banner-text span { color: var(--dim); overflow-wrap: anywhere; }
+
 .topbar {
     display: flex; align-items: center; justify-content: space-between; gap: 18px;
     position: sticky; top: 0; z-index: 20;
@@ -353,6 +363,10 @@ tr:hover td { background: var(--surface-2); }
 .welcome-text b { color: var(--accent); font-weight: 600; }
 .welcome-btn { margin-top: 10px; width: 100%; padding: 11px; font-size: 14px; }
 .welcome-hint { color: var(--faint); font-size: 11.5px; }
+.welcome-error {
+    color: var(--red); font-size: 12px; max-width: 420px;
+    margin: 0 auto 14px; text-align: center; overflow-wrap: anywhere;
+}
 
 .modal-backdrop {
     position: fixed;

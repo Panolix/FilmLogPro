@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { BW_DEVELOPERS, stockById } from "../../stocks";
-import { useT } from "../../i18n";
+import { useT, pluralText } from "../../i18n";
 import { verdictText } from "../../statusLabels";
+import { onActivate } from "../../utils/a11y";
 import { buildCalibration, formatDelta, formatTime, isTimeAdjusted } from "../../utils/calibration";
 import type { DevSession } from "../../types";
 
@@ -30,6 +31,7 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
   const [time, setTime] = useState("");
   const [stockTime, setStockTime] = useState("");
   const [agitation, setAgitation] = useState("");
+  const [labName, setLabName] = useState("");
   const [notes, setNotes] = useState("");
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -52,13 +54,14 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
       await createSession({
         date,
         kind,
-        developer: kind === "lab" ? "Lab" : developer.trim(),
+        developer: kind === "lab" ? (labName.trim() || "Lab") : developer.trim(),
         dilution: dilution.trim() || undefined,
         tempC: kind === "self" && tempC ? Number(tempC) : undefined,
         time: time.trim() || undefined,
         stockTime: stockTime.trim() || undefined,
         agitation: agitation.trim() || undefined,
         notes: notes.trim() || undefined,
+        labName: kind === "lab" ? labName.trim() || undefined : undefined,
         rolls: pickedIds.map((id) => ({ rollId: id, verdict: picked[id] })),
       });
       onClose();
@@ -72,8 +75,8 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t("Log development session")} onClose={onClose}>
       <div className="seg" style={{ marginBottom: 14 }}>
-        <span className={kind === "self" ? "on" : ""} onClick={() => setKind("self")}>{t("Self-developed")}</span>
-        <span className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")}>{t("Lab")}</span>
+        <span className={kind === "self" ? "on" : ""} onClick={() => setKind("self")} role="button" tabIndex={0} aria-pressed={kind === "self"} onKeyDown={onActivate(() => setKind("self"))}>{t("Self-developed")}</span>
+        <span className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")} role="button" tabIndex={0} aria-pressed={kind === "lab"} onKeyDown={onActivate(() => setKind("lab"))}>{t("Lab")}</span>
       </div>
       <div className="form-grid">
         <label className="form-field">
@@ -113,10 +116,16 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
             </label>
           </>
         ) : (
-          <label className="form-field span-2">
-            <span>{t("Notes")}</span>
-            <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("Drop-off, lab, turnaround")} />
-          </label>
+          <>
+            <label className="form-field">
+              <span>{t("Lab name")}</span>
+              <input value={labName} onChange={(e) => setLabName(e.target.value)} placeholder={t("e.g. Foto Müller")} />
+            </label>
+            <label className="form-field">
+              <span>{t("Notes")}</span>
+              <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("Drop-off, lab, turnaround")} />
+            </label>
+          </>
         )}
         {kind === "self" && (
           <label className="form-field span-2">
@@ -139,6 +148,9 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
               className={`session-roll${picked[roll.id] ? " on" : ""}`}
               onClick={() => toggleRoll(roll.id)}
               role="button"
+              tabIndex={0}
+              aria-pressed={Boolean(picked[roll.id])}
+              onKeyDown={onActivate(() => toggleRoll(roll.id))}
             >
               <span className="film-chip">
                 <i style={{ background: stockById(roll.stockRef).color }} />
@@ -194,7 +206,7 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
 
   const rollLabel = (id: string): string => {
     const roll = (rolls ?? []).find((r) => r.id === id);
-    return roll ? `#${String(roll.number).padStart(3, "0")} ${stockById(roll.stockRef).name}` : id.slice(0, 6);
+    return roll ? `#${String(roll.number).padStart(3, "0")} ${stockById(roll.stockRef).name}` : `${t("deleted roll")} ${id.slice(0, 4)}`;
   };
 
   const submit = async () => {
@@ -202,7 +214,7 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
     try {
       await updateSession(session.id, {
         date,
-        developer: session.kind === "lab" ? "Lab" : developer.trim(),
+        developer: session.kind === "lab" ? (developer.trim() || "Lab") : developer.trim(),
         dilution: dilution.trim() || undefined,
         tempC: tempC ? Number(tempC) : undefined,
         time: time.trim() || undefined,
@@ -263,10 +275,16 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
             </label>
           </>
         ) : (
-          <label className="form-field span-2">
-            <span>{t("Notes")}</span>
-            <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
+          <>
+            <label className="form-field">
+              <span>{t("Lab name")}</span>
+              <input value={developer} onChange={(e) => setDeveloper(e.target.value)} placeholder={t("e.g. Foto Müller")} />
+            </label>
+            <label className="form-field">
+              <span>{t("Notes")}</span>
+              <input value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </label>
+          </>
         )}
       </div>
 
@@ -309,7 +327,7 @@ export default function DevLogScreen() {
 
   const rollStock = (id: string): string => {
     const roll = (rolls ?? []).find((r) => r.id === id);
-    return roll ? stockById(roll.stockRef).name : "Unknown film";
+    return roll ? stockById(roll.stockRef).name : t("Unknown film");
   };
 
   const calibration = useMemo(
@@ -323,7 +341,7 @@ export default function DevLogScreen() {
 
   const rollLabel = (id: string): string => {
     const roll = (rolls ?? []).find((r) => r.id === id);
-    return roll ? `#${String(roll.number).padStart(3, "0")}` : id.slice(0, 6);
+    return roll ? `#${String(roll.number).padStart(3, "0")}` : `${t("deleted roll")} ${id.slice(0, 4)}`;
   };
 
   return (
@@ -332,7 +350,7 @@ export default function DevLogScreen() {
         <div>
           <h1>{t("Dev log")}</h1>
           <div className="sub">
-            {sessions?.length ?? 0} {t("Dev sessions")} · {selfRolls} {t("rolls self-developed")} · {labRolls} {t("at the lab")}
+            {sessions?.length ?? 0} {pluralText(sessions?.length ?? 0, "Dev session", "Dev sessions")} · {selfRolls} {pluralText(selfRolls, "self-developed roll", "self-developed rolls")} · {labRolls} {t("at the lab")}
           </div>
         </div>
         <div className="actions">
@@ -407,7 +425,7 @@ export default function DevLogScreen() {
               <div className="row-item" key={session.id}>
                 <div className="grow">
                   <div className="title">
-                    {session.date} — {session.kind === "lab" ? t("Lab drop-off") : `${session.developer}${session.dilution ? ` · ${session.dilution}` : ""}${session.time ? ` · ${session.time}` : ""}`}
+                    {session.date} — {session.kind === "lab" ? `${t("Lab drop-off")}: ${session.developer}` : `${session.developer}${session.dilution ? ` · ${session.dilution}` : ""}${session.time ? ` · ${session.time}` : ""}`}
                   </div>
                   <div className="sub">
                     {session.rolls.map((id) => rollLabel(id)).join(", ")}

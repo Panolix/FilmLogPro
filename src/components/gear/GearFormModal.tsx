@@ -2,6 +2,7 @@ import { useState } from "react";
 import Modal from "../Modal";
 import { useT } from "../../i18n";
 import { useStore } from "../../store";
+import { conditionText } from "../../statusLabels";
 import type { Camera, Lens } from "../../types";
 
 const CONDITIONS = ["Excellent", "Good", "Fair", "Poor"];
@@ -77,7 +78,7 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
       }
       onClose();
     } catch (error) {
-      window.alert(`Failed to save: ${error}`);
+      window.alert(`${t("Failed to save")}: ${error}`);
     } finally {
       setSaving(false);
     }
@@ -136,7 +137,7 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
           <span>{t("Condition")}</span>
           <select value={condition} onChange={(e) => setCondition(e.target.value)}>
             {CONDITIONS.map((c) => (
-              <option key={c} value={c}>{c}</option>
+              <option key={c} value={c}>{conditionText(c)}</option>
             ))}
           </select>
         </label>

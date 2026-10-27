@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 import { useStore } from "../../store";
-import { useT } from "../../i18n";
+import { tGlobal, useT, pluralText } from "../../i18n";
 import { stockById } from "../../stocks";
 import { statusBadgeClass } from "../rolls/RollsScreen";
 import { dashboardStatusText } from "../../statusLabels";
+import { onActivate } from "../../utils/a11y";
 
 export default function Dashboard() {
   const t = useT();
@@ -11,6 +12,7 @@ export default function Dashboard() {
   const rolls = useStore((s) => s.rolls);
   const gear = useStore((s) => s.gear);
   const chemistry = useStore((s) => s.chemistry);
+  const lang = useStore((s) => s.lang);
   const openRoll = useStore((s) => s.openRoll);
   const setPaletteOpen = useStore((s) => s.setPaletteOpen);
 
@@ -28,9 +30,9 @@ export default function Dashboard() {
       .slice(0, 4);
     const alerts = (chemistry?.chemistry ?? [])
       .filter((c) => c.capacityRolls && c.usedRolls >= c.capacityRolls * 0.75)
-      .map((c) => `${c.name} at ${Math.round((c.usedRolls / (c.capacityRolls ?? 1)) * 100)}% capacity`);
+      .map((c) => `${c.name} ${tGlobal("at")} ${Math.round((c.usedRolls / (c.capacityRolls ?? 1)) * 100)}% ${tGlobal("capacity")}`);
     return { loaded, awaiting, keeperRate, active, recentKeepers, alerts };
-  }, [rolls, chemistry]);
+  }, [rolls, chemistry, lang]);
 
   const cameraName = (id?: string): string => {
     if (!id) return "—";
@@ -93,15 +95,22 @@ export default function Dashboard() {
         ) : (
           <div className="row-list">
             {data.active.map((roll) => (
-              <div className="row-item" key={roll.id} onClick={() => openRoll(roll.id)}>
+              <div
+                className="row-item"
+                key={roll.id}
+                onClick={() => openRoll(roll.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={onActivate(() => openRoll(roll.id))}
+              >
                 <div className="grow">
                   <div className="title">
                     #{String(roll.number).padStart(3, "0")} — {stockById(roll.stockRef).name} @ {roll.ei}
                   </div>
-                  <div className="sub">{cameraName(roll.cameraId)} · loaded {roll.dateLoaded}</div>
+                  <div className="sub">{cameraName(roll.cameraId)} · {t("loaded")} {roll.dateLoaded}</div>
                 </div>
                 <span className={`badge ${statusBadgeClass(roll.status)}`}>{dashboardStatusText(roll.status)}</span>
-                <div className="right">{roll.frames.length ? `${roll.frames.length} ${t("frames")}` : t("no scans")}</div>
+                <div className="right">{roll.frames.length ? `${roll.frames.length} ${pluralText(roll.frames.length, "frame", "frames")}` : t("no scans")}</div>
               </div>
             ))}
           </div>
@@ -115,7 +124,14 @@ export default function Dashboard() {
         ) : (
           <div className="card-grid">
             {data.recentKeepers.map(({ roll, frame }) => (
-              <div className="card" key={`${roll.id}-${frame.index}`} onClick={() => openRoll(roll.id)}>
+              <div
+                className="card"
+                key={`${roll.id}-${frame.index}`}
+                onClick={() => openRoll(roll.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={onActivate(() => openRoll(roll.id))}
+              >
                 <div className="card-top">
                   <div>
                     <h3>{t("Frame")} {frame.index} · Roll #{String(roll.number).padStart(3, "0")}</h3>

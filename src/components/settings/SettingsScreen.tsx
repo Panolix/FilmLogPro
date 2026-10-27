@@ -10,6 +10,22 @@ import { ACCENTS, useStore } from "../../store";
 import { useT } from "../../i18n";
 import { repo } from "../../repo";
 import { stockLabel } from "../../stocks";
+import { onActivate } from "../../utils/a11y";
+
+function SegButton({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <span
+      className={on ? "on" : ""}
+      onClick={onClick}
+      role="button"
+      tabIndex={0}
+      aria-pressed={on}
+      onKeyDown={onActivate(onClick)}
+    >
+      {label}
+    </span>
+  );
+}
 
 function VaultSwitchModal({ onClose }: { onClose: () => void }) {
   const t = useT();
@@ -293,9 +309,13 @@ export default function SettingsScreen() {
                     key={a.color}
                     className={`swatch${accent === a.color ? " on" : ""}`}
                     style={{ background: a.color }}
-                    title={a.name}
+                    title={t(a.name)}
+                    aria-label={t(a.name)}
+                    aria-pressed={accent === a.color}
                     onClick={() => void setAccent(a.color)}
                     role="button"
+                    tabIndex={0}
+                    onKeyDown={onActivate(() => void setAccent(a.color))}
                   />
                 ))}
               </div>
@@ -307,9 +327,9 @@ export default function SettingsScreen() {
               </div>
               <div className="control">
                 <div className="seg">
-                  <span className={theme === "dark" ? "on" : ""} onClick={() => void setTheme("dark")}>{t("Dark")}</span>
-                  <span className={theme === "light" ? "on" : ""} onClick={() => void setTheme("light")}>{t("Light")}</span>
-                  <span className={theme === "system" ? "on" : ""} onClick={() => void setTheme("system")}>{t("System")}</span>
+                  <SegButton on={theme === "dark"} label={t("Dark")} onClick={() => void setTheme("dark")} />
+                  <SegButton on={theme === "light"} label={t("Light")} onClick={() => void setTheme("light")} />
+                  <SegButton on={theme === "system"} label={t("System")} onClick={() => void setTheme("system")} />
                 </div>
               </div>
             </div>
@@ -320,8 +340,8 @@ export default function SettingsScreen() {
               </div>
               <div className="control">
                 <div className="seg">
-                  <span className={density === "comfortable" ? "on" : ""} onClick={() => void setDensity("comfortable")}>{t("Comfortable")}</span>
-                  <span className={density === "compact" ? "on" : ""} onClick={() => void setDensity("compact")}>{t("Compact")}</span>
+                  <SegButton on={density === "comfortable"} label={t("Comfortable")} onClick={() => void setDensity("comfortable")} />
+                  <SegButton on={density === "compact"} label={t("Compact")} onClick={() => void setDensity("compact")} />
                 </div>
               </div>
             </div>
@@ -332,8 +352,8 @@ export default function SettingsScreen() {
               </div>
               <div className="control">
                 <div className="seg">
-                  <span className={lang === "en" ? "on" : ""} onClick={() => void setLang("en")}>English</span>
-                  <span className={lang === "de" ? "on" : ""} onClick={() => void setLang("de")}>Deutsch</span>
+                  <SegButton on={lang === "en"} label="English" onClick={() => void setLang("en")} />
+                  <SegButton on={lang === "de"} label="Deutsch" onClick={() => void setLang("de")} />
                 </div>
               </div>
             </div>
@@ -351,6 +371,9 @@ export default function SettingsScreen() {
                   className={`radio${importMode === "reference" ? " on" : ""}`}
                   onClick={() => void setImportMode("reference")}
                   role="button"
+                  tabIndex={0}
+                  aria-pressed={importMode === "reference"}
+                  onKeyDown={onActivate(() => void setImportMode("reference"))}
                 >
                   <i />
                   <div>
@@ -362,6 +385,9 @@ export default function SettingsScreen() {
                   className={`radio${importMode === "copy" ? " on" : ""}`}
                   onClick={() => void setImportMode("copy")}
                   role="button"
+                  tabIndex={0}
+                  aria-pressed={importMode === "copy"}
+                  onKeyDown={onActivate(() => void setImportMode("copy"))}
                 >
                   <i />
                   <div>
@@ -395,12 +421,6 @@ export default function SettingsScreen() {
               </div>
               <div className="control">
                 <button className="btn" onClick={() => setTrashOpen(true)}>{t("Browse Trash…")}</button>
-              </div>
-            </div>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("Danger zone")}</h4>
-                <div className="desc">{t("Rebuilding the vault index lands in a later phase. Vault files are never touched automatically.")}</div>
               </div>
             </div>
           </div>

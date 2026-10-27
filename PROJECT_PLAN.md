@@ -1,7 +1,7 @@
 # FilmLogPro — Project Plan & Savelog
 
 > Living document. Updated at every step. Sections: Vision / Architecture / Data model / Phases / Status log.
-> Last updated: 2026-10-16 (Phase 18 complete — v0.5.0: reliability & polish pass; German coverage verified 0 missing)
+> Last updated: 2026-10-27 (Phase 20 — data safety & hardening pass; Phase 19 cleanup)
 
 ---
 
@@ -87,14 +87,14 @@ Rules (carried over from TeacherPro experience):
   - [x] Design system CSS ported from mockups, Inter bundled locally
   - [x] `npm run build` (tsc + vite) green · `cargo check` green, 0 warnings
   - [x] git repo initialized (no commits yet — user commits when ready)
-- [ ] **Phase 2 — Vault system hardening**: settings persistence, backup command, trash/restore UI,
-  vault stats, error surfaces
+- [x] **Phase 2 — Vault system hardening**: settings persistence, backup command, trash/restore UI,
+  vault stats, error surfaces ← *done*
   - [x] Settings persistence via plugin-store (vault path remembered across restarts)
   - [x] `backup_vault` command — copies all vault JSON into `.filmlogpro\backups\backup-<ts>\`
   - [x] Safe deletion via `trash_file` (restorable, timestamped)
   - [x] Trash browse/restore/purge UI in Settings (`list_trash` / `restore_from_trash` /
     `delete_permanent`; trash files carry their origin folder prefix so restore lands correctly)
-  - [ ] Scheduled automatic backups (toggle exists, scheduler not implemented)
+  - [x] Scheduled automatic backups (daily/weekly, checked hourly at runtime and on vault open)
 - [x] **Phase 3 — Gear module** ← *done*
   - [x] Cameras & lenses CRUD (add/edit modal forms, delete with confirmation)
   - [x] Maintenance log with typed entries (CLA / light seals / shutter test / battery / repair)
@@ -142,13 +142,13 @@ Rules (carried over from TeacherPro experience):
     so the code is gone from the working tree — the status-log entries below document exactly how
     it worked, which is enough to rebuild it later if wanted (parse `films[].developers` combos
     from DarkroomPro's `complete_database.json`, dynamic stock registry, stock-time lookup).
-- [ ] **Phase 10 — Release pipeline** ← *pipeline in place, first release pending*
+- [x] **Phase 10 — Release pipeline** ← *done (v0.5.1 shipped)*
   - [x] scripts/sync-version.mjs (from TeacherPro) + `npm run sync:version`
   - [x] .github/workflows/release.yml — tag-driven, builds Windows MSI + macOS universal DMG +
     Linux deb/rpm/AppImage via tauri-action matrix
   - [x] .github/workflows/ci.yml — frontend build + cargo check on ubuntu/windows/macos
   - [x] README.md, LICENSE (CC BY-NC 4.0)
-  - [ ] First tagged release v0.1.0 (user decision) + screenshots for README
+  - [x] First tagged release v0.1.0 (user decision) + screenshots for README
   - [x] v0.1.0 tag pushed; Release workflow completed — all 3 platforms built (MSI, NSIS exe,
     universal DMG, deb, rpm, AppImage); draft release with 7 assets awaiting publish
 
@@ -248,6 +248,51 @@ Rules (carried over from TeacherPro experience):
     `npm test` in addition to build + cargo test
   - Verified: `npm run build` green · `cargo test` 17/17 green · `npm test` 17/17 green ·
     `deepl-translator.js --check` 0 missing
+
+- [x] **Phase 19 — placeholder & localization cleanup** ← *done*
+  - [x] Removed the empty "Danger zone" settings row (was a future-feature placeholder)
+  - [x] Gear maintenance table now shows translated labels instead of raw enum slugs
+    (`cla` / `light-seals` / `shutter-test`); condition values translated for display only
+  - [x] Global search uses the translated roll status instead of the raw slug; frame/camera/lens
+    subtitles and the keyboard-hint footer translated
+  - [x] Lab sessions capture a lab name (new field, add + edit) and no longer clobber a roll's
+    existing lab name/cost; session rows show the lab name
+  - [x] Stats: corrected stale "lab prices come later" note, translated empty state, localized
+    month labels, translated camera fallback
+  - [x] Wrapped remaining hardcoded UI strings (dashboard capacity alerts, "loaded" label,
+    "Roll #"/"Frame" labels, image alt text, modal close label, save-error alerts, accent tooltips)
+  - [x] `Snapshots/` moved under `.filmlogpro/snapshots/` and pruned to the 100 newest at vault open
+  - [x] Roll numbers no longer reused after deleting the newest roll (Trash is consulted)
+  - [x] Deleting a dev session now decrements the matching chemistry's used-roll count
+  - [x] README/project plan: removed the "screenshots with the first release" placeholder and
+    refreshed Phase 2 / Phase 10 checkboxes
+  - Verified: `tsc` clean · `npm run build` green · `npm test` 17/17 · `cargo test` 19/19
+
+- [x] **Phase 20 — data safety & hardening** ← *done*
+  - [x] Tolerant vault loading: unreadable roll/session JSON is moved to `.filmlogpro/quarantine/`
+    instead of aborting the load; gear/chemistry parse failures are quarantined and re-seeded; a
+    dismissible banner lists affected files; a failed vault open shows the error on Welcome instead
+    of silently looking like a fresh install
+  - [x] Disk write failures surface in a persistent banner with Retry (the newest snapshot per file
+    is kept); the queued writer retries instead of failing silently
+  - [x] Single-instance plugin (a second launch focuses the existing window) and window-state plugin
+    (size/position restored)
+  - [x] App exit (Cmd+Q / `ExitRequested`) flushes queued writes via a Rust→JS event, with a 900 ms
+    fallback exit
+  - [x] Removed unused `tauri-plugin-fs` / `tauri-plugin-os`, disabled the unused asset protocol
+    (`scope: "**"`), tightened CSP `img-src`
+  - [x] File-writing commands enforce extension allowlists (CSV/JSON/TXT, PDF/JPG/PNG); the
+    corrected-JPEG export refuses to overwrite the source
+  - [x] Keyboard accessibility: role=button controls are focusable and Enter/Space operable; modals
+    trap focus and restore it on close
+  - [x] Deleting a roll prunes its id from dev sessions; deleting a self-dev session returns rolls to
+    `shot` and clears the dangling dev ref
+  - [x] Currency via `Intl` (German `12,50 €`), plural-aware counts, contact-sheet thumbnails
+    preloaded 4-at-a-time
+  - [x] Tests: store actions (numbering from Trash, lab name/cost preservation, session delete,
+    roll delete pruning) + currency formatting — 24 frontend / 20 Rust
+  - Verified: `tsc` clean · `npm run build` green · `npm test` 24/24 · `cargo test` 20/20 ·
+    `cargo fmt --check` clean · `cargo clippy -D warnings` clean · `npm audit` 0
 
 - [x] **Phase 12 — user-reported round 1** ← *done*
   - [x] Working light mode: token override block + filmstrip stays dark in light mode
@@ -450,3 +495,55 @@ Rules (carried over from TeacherPro experience):
   `deepl-translator.js --check` → 0 missing.
 - Known benign: two overlapping drains can write the same snapshot twice (idempotent content,
   atomic rename) — optimization deferred.
+
+### 2026-10-27 — Phase 19 — placeholder & localization cleanup
+
+- Removed the empty Settings "Danger zone" row (a "lands in a later phase" placeholder with no
+  control behind it).
+- Display fixes: maintenance records show translated labels instead of raw enum slugs; global
+  search shows the translated roll status; gear condition values are translated for display while
+  the stored values stay stable.
+- Lab workflow: dev-log lab sessions take a lab name (add + edit) instead of hardcoding `"Lab"`,
+  and applying a lab session preserves a roll's previously entered lab name and cost.
+- Localization: wrapped the remaining hardcoded UI strings (dashboard alerts, `"loaded"`,
+  `"Roll #"`, `"Frame"`, image `alt`, modal close label, save-error alerts, accent swatches, stats
+  empty state/fallbacks/month labels) and added German for all new keys.
+- Housekeeping: pre-delete snapshots now live in `.filmlogpro/snapshots/` and are pruned to the 100
+  newest at vault open (new Rust test); roll numbers consult Trash so numbers are not reused after
+  deleting the newest roll; deleting a dev session decrements the matching chemistry's used count.
+- Docs: README screenshot/vault-layout wording fixed; Phase 2 and Phase 10 checkboxes corrected.
+- Verified: `tsc` clean · `npm run build` green · `npm test` 17/17 · `cargo test` 19/19 ·
+  `deepl-translator.js --check` 0 missing.
+- Follow-up pass: comma-separated tag entry fixed (draft-then-commit field; typing `a, b` no longer
+  eats the separator), search results translate session verdicts, "bake corrected JPEG" refuses to
+  overwrite the source scan, queued writes are flushed before the window closes, and chemistry
+  used-roll counts follow developer changes when a session is edited.
+- Contact-sheet header metadata now wraps instead of running off the page; restoring a backup
+  first snapshots the current vault (so an accidental restore can itself be undone) and reloads
+  the in-memory state instead of leaving stale data on screen.
+- Tooling: `cargo fmt --check` + `cargo clippy -D warnings` added to CI (codebase is clean);
+  `npm audit fix` bumped transitive `dompurify` (critical advisory, not reachable from our jsPDF
+  usage, but fixed anyway) — `npm audit` reports 0 vulnerabilities.
+- Verified after follow-up: `tsc` clean · `npm run build` green · `npm test` 17/17 ·
+  `cargo test` 19/19 · `cargo fmt --check` clean · `cargo clippy -D warnings` clean.
+
+### 2026-10-27 — Phase 20 — data safety & hardening
+
+- Vault loading no longer aborts on a single bad JSON file: bad rolls/sessions and unreadable
+  gear/chemistry are moved to `.filmlogpro/quarantine/`, the rest loads, and a banner names the
+  quarantined files. A vault that cannot open at all now reports the error on the Welcome screen.
+- Failed disk writes raise a persistent banner with Retry instead of only logging to the console;
+  the last snapshot per file is retained for retry.
+- Desktop hardening: single-instance guard, window size/position persistence, app-exit flush
+  (event-driven with timeout fallback), unused fs/os plugins removed, asset protocol disabled and
+  CSP narrowed, extension allowlists on file-writing commands, source-overwrite guard on bake.
+- Accessibility: clickable role=button controls are keyboard-operable (Enter/Space) and pressed
+  states are exposed; modals trap Tab and restore focus.
+- Data consistency: deleting a roll prunes session references; deleting a self-dev session reverts
+  its rolls to `shot` and clears the dangling dev ref; session edits move chemistry usage between
+  developers.
+- Formatting/UX: Intl currency (German comma/€ suffix), plural-aware counts, parallel contact-sheet
+  thumbnails (4 at a time), backup restore reloads state and takes an automatic pre-restore snapshot.
+- Tests: frontend 24 (added store actions + currency), Rust 20 (added quarantine + restore snapshot).
+- Verified: `tsc` clean · `npm run build` green · `npm test` 24/24 · `cargo test` 20/20 ·
+  `cargo fmt --check` · `cargo clippy -D warnings` · `npm audit` 0 vulnerabilities.

@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{Emitter, Manager, State};
 
 const VAULT_DIRS: &[&str] = &["Rolls", "Dev Sessions", "Exports", "Trash", ".filmlogpro"];
 const GEAR_FILE: &str = "gear.json";
@@ -91,6 +92,7 @@ fn init_vault_at(root: &Path) -> Result<VaultInfo, String> {
         )
         .map_err(|e| format!("Failed to seed chemistry.json: {}", e))?;
     }
+    prune_snapshots_to(root, MAX_SNAPSHOTS).ok();
     Ok(build_info(root))
 }
 
@@ -238,7 +240,7 @@ fn list_trash_at(root: &Path) -> Result<Vec<TrashItem>, String> {
 
 #[tauri::command]
 fn list_trash(state: State<'_, VaultState>) -> Result<Vec<TrashItem>, String> {
-    with_vault(&state, |root| list_trash_at(root))
+    with_vault(&state, list_trash_at)
 }
 
 fn restore_from_trash_at(root: &Path, name: &str) -> Result<(), String> {
@@ -420,6 +422,7 @@ fn list_scan_files(path: String) -> Result<Vec<String>, String> {
 }
 
 const MAX_BACKUPS: usize = 10;
+const MAX_SNAPSHOTS: usize = 100;
 
 fn prune_backups_to(root: &Path, max: usize) -> Result<u32, String> {
     let backups = root.join(".filmlogpro").join("backups");
@@ -446,10 +449,43 @@ fn prune_backups_to(root: &Path, max: usize) -> Result<u32, String> {
     if dirs.len() <= max {
         return Ok(0);
     }
-    dirs.sort_by(|a, b| b.0.cmp(&a.0));
+    dirs.sort_by_key(|dir| std::cmp::Reverse(dir.0));
     let mut removed = 0;
     for (_, path) in dirs.into_iter().skip(max) {
         fs::remove_dir_all(&path).map_err(|e| format!("Failed to prune backup: {}", e))?;
+        removed += 1;
+    }
+    Ok(removed)
+}
+
+fn prune_snapshots_to(root: &Path, max: usize) -> Result<u32, String> {
+    let dir = root.join(".filmlogpro").join("snapshots");
+    let entries = match fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(_) => return Ok(0),
+    };
+    let mut files: Vec<(u128, PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let stamp = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_suffix(".json"))
+            .and_then(|n| n.rsplit('-').next())
+            .and_then(|n| n.parse::<u128>().ok())
+            .unwrap_or(0);
+        files.push((stamp, path));
+    }
+    if files.len() <= max {
+        return Ok(0);
+    }
+    files.sort_by_key(|file| std::cmp::Reverse(file.0));
+    let mut removed = 0;
+    for (_, path) in files.into_iter().skip(max) {
+        fs::remove_file(&path).map_err(|e| format!("Failed to prune snapshot: {}", e))?;
         removed += 1;
     }
     Ok(removed)
@@ -479,7 +515,7 @@ fn backup_vault_at(root: &Path) -> Result<String, String> {
 
 #[tauri::command]
 fn backup_vault(state: State<'_, VaultState>) -> Result<String, String> {
-    with_vault(&state, |root| backup_vault_at(root))
+    with_vault(&state, backup_vault_at)
 }
 
 #[tauri::command]
@@ -612,7 +648,7 @@ fn prune_thumbs_to(cache_dir: &Path, max: usize) -> Result<u32, String> {
     if files.len() <= max {
         return Ok(0);
     }
-    files.sort_by(|a, b| a.0.cmp(&b.0));
+    files.sort_by_key(|file| file.0);
     let target = (max * 4) / 5;
     let remove_count = files.len().saturating_sub(target);
     let mut removed = 0;
@@ -739,6 +775,9 @@ fn bake_corrected_at(
     {
         return Err("Destination must be a .jpg file".to_string());
     }
+    if dest.exists() && src.canonicalize().ok() == dest.canonicalize().ok() {
+        return Err("Destination must differ from the source scan".to_string());
+    }
     let img = decode_image(&src)?;
     let rotated = match rotate {
         90 => img.rotate90(),
@@ -812,6 +851,7 @@ fn import_bundle(path: String, state: State<'_, VaultState>) -> Result<u32, Stri
 }
 
 fn import_bundle_at(root: &Path, bundle_path: &str) -> Result<u32, String> {
+    ensure_extension(&PathBuf::from(bundle_path), &["json"])?;
     backup_vault_at(root)?;
     let raw =
         fs::read_to_string(bundle_path).map_err(|e| format!("Failed to read bundle: {}", e))?;
@@ -881,9 +921,23 @@ fn import_bundle_at(root: &Path, bundle_path: &str) -> Result<u32, String> {
     Ok(count)
 }
 
+fn ensure_extension(path: &Path, allowed: &[&str]) -> Result<(), String> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if allowed.iter().any(|allowed_ext| *allowed_ext == ext) {
+        Ok(())
+    } else {
+        Err(format!("Unsupported file type for {}", path.display()))
+    }
+}
+
 #[tauri::command]
 fn save_text_file(path: String, contents: String) -> Result<(), String> {
     let target = PathBuf::from(&path);
+    ensure_extension(&target, &["csv", "json", "txt"])?;
     if target.parent().map(|p| !p.is_dir()).unwrap_or(true) {
         return Err(format!("Folder does not exist: {}", path));
     }
@@ -893,6 +947,7 @@ fn save_text_file(path: String, contents: String) -> Result<(), String> {
 #[tauri::command]
 fn save_base64_file(path: String, data: String) -> Result<(), String> {
     let target = PathBuf::from(&path);
+    ensure_extension(&target, &["pdf", "jpg", "jpeg", "png"])?;
     if target.parent().map(|p| !p.is_dir()).unwrap_or(true) {
         return Err(format!("Folder does not exist: {}", path));
     }
@@ -905,6 +960,7 @@ fn save_base64_file(path: String, data: String) -> Result<(), String> {
 
 #[tauri::command]
 fn export_bundle(path: String, state: State<'_, VaultState>) -> Result<(), String> {
+    ensure_extension(&PathBuf::from(&path), &["json"])?;
     with_vault(&state, |root| {
         let mut bundle = serde_json::Map::new();
         bundle.insert(
@@ -998,13 +1054,13 @@ fn list_backups_at(root: &Path) -> Result<Vec<BackupEntry>, String> {
             });
         }
     }
-    entries.sort_by(|a, b| b.created_ms.cmp(&a.created_ms));
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.created_ms));
     Ok(entries)
 }
 
 #[tauri::command]
 fn list_backups(state: State<'_, VaultState>) -> Result<Vec<BackupEntry>, String> {
-    with_vault(&state, |root| list_backups_at(root))
+    with_vault(&state, list_backups_at)
 }
 
 fn restore_backup_at(root: &Path, name: &str) -> Result<u32, String> {
@@ -1019,6 +1075,8 @@ fn restore_backup_at(root: &Path, name: &str) -> Result<u32, String> {
     if !backup.is_dir() {
         return Err("Backup not found".to_string());
     }
+    // Snapshot the current state first so an accidental restore can itself be undone.
+    backup_vault_at(root).ok();
     let mut restored = 0;
     restored += copy_json_dir(&backup, root)?;
     restored += copy_json_dir(&backup.join("Rolls"), &root.join("Rolls"))?;
@@ -1064,12 +1122,57 @@ fn write_xmp_sidecars(files: Vec<SidecarFile>) -> Result<usize, String> {
     Ok(count)
 }
 
+fn quarantine_file_at(root: &Path, rel_path: &str) -> Result<String, String> {
+    if !rel_path.ends_with(".json") {
+        return Err("Only vault JSON files can be quarantined".to_string());
+    }
+    let source = safe_join(root, rel_path)?;
+    if !source.is_file() {
+        return Err(format!("Not a file: {}", rel_path));
+    }
+    let name = source
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("file.json");
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let dir = root.join(".filmlogpro").join("quarantine");
+    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create quarantine folder: {}", e))?;
+    let dest = dir.join(format!(
+        "{}-{}-{}",
+        stamp,
+        uuid::Uuid::new_v4().simple(),
+        name
+    ));
+    fs::rename(&source, &dest).map_err(|e| format!("Failed to quarantine {}: {}", rel_path, e))?;
+    Ok(dest.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn quarantine_file(rel_path: String, state: State<'_, VaultState>) -> Result<String, String> {
+    with_vault(&state, |root| quarantine_file_at(root, &rel_path))
+}
+
+static EXIT_FLUSHED: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn finish_exit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .manage(VaultState::default())
         .invoke_handler(tauri::generate_handler![
@@ -1094,10 +1197,29 @@ pub fn run() {
             copy_scans_to_vault,
             write_xmp_sidecars,
             bake_corrected,
-            import_bundle
+            import_bundle,
+            quarantine_file,
+            finish_exit
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running FilmLogPro");
+        .build(tauri::generate_context!())
+        .expect("error while building FilmLogPro")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                if app_handle.webview_windows().is_empty() {
+                    return;
+                }
+                if EXIT_FLUSHED.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+                api.prevent_exit();
+                let _ = app_handle.emit("filmlogpro://flush-before-exit", ());
+                let app = app_handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(900));
+                    app.exit(0);
+                });
+            }
+        });
 }
 
 #[cfg(test)]
@@ -1215,6 +1337,51 @@ mod tests {
         let backup = PathBuf::from(&backup_path);
         assert!(backup.join("gear.json").is_file());
         assert!(backup.join("Rolls").join("r1.json").is_file());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn restore_backup_snapshots_current_state() {
+        let root = temp_root("restoresnapshot");
+        init_vault_at(&root).unwrap();
+        write_json_at(
+            &root,
+            GEAR_FILE,
+            &serde_json::json!({ "cameras": [{ "id": "c1" }], "lenses": [], "maintenance": [] }),
+        )
+        .unwrap();
+        let backup = root.join(".filmlogpro").join("backups").join("backup-1");
+        fs::create_dir_all(&backup).unwrap();
+        fs::write(
+            backup.join(GEAR_FILE),
+            r#"{"cameras":[],"lenses":[],"maintenance":[]}"#,
+        )
+        .unwrap();
+        let restored = restore_backup_at(&root, "backup-1").unwrap();
+        assert_eq!(restored, 1);
+        let dirs: Vec<PathBuf> = fs::read_dir(root.join(".filmlogpro").join("backups"))
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path != &backup && path.is_dir())
+            .collect();
+        assert_eq!(dirs.len(), 1);
+        let saved = fs::read_to_string(dirs[0].join(GEAR_FILE)).unwrap();
+        assert!(saved.contains("c1"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn quarantine_moves_bad_json_out_of_the_vault() {
+        let root = temp_root("quarantine");
+        init_vault_at(&root).unwrap();
+        write_json_at(&root, "Rolls/bad.json", &serde_json::json!({ "id": "bad" })).unwrap();
+        let moved = PathBuf::from(quarantine_file_at(&root, "Rolls/bad.json").unwrap());
+        assert!(!root.join("Rolls/bad.json").exists());
+        assert!(moved.is_file());
+        assert!(moved.to_string_lossy().contains(".filmlogpro"));
+        assert!(quarantine_file_at(&root, "Rolls/missing.json").is_err());
+        assert!(quarantine_file_at(&root, "notes.txt").is_err());
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1406,6 +1573,24 @@ mod tests {
         assert!(dir.join("backup-4").is_dir());
         assert!(!dir.join("backup-3").exists());
         assert!(dir.join("junk").is_dir());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn prune_snapshots_keeps_newest() {
+        let root = temp_root("prunesnapshots");
+        init_vault_at(&root).unwrap();
+        let dir = root.join(".filmlogpro").join("snapshots");
+        fs::create_dir_all(&dir).unwrap();
+        for stamp in 1..=5 {
+            fs::write(dir.join(format!("gear-{}.json", stamp)), "{}").unwrap();
+        }
+        let removed = prune_snapshots_to(&root, 3).unwrap();
+        assert_eq!(removed, 2);
+        assert!(dir.join("gear-5.json").exists());
+        assert!(dir.join("gear-4.json").exists());
+        assert!(!dir.join("gear-2.json").exists());
+        assert!(!dir.join("gear-1.json").exists());
         fs::remove_dir_all(&root).unwrap();
     }
 

@@ -45,10 +45,17 @@ function walk(dir, acc = []) {
 function collectSourceStrings() {
   const strings = new Set();
   const pattern = /\b(?:t|tGlobal)\(\s*(["'])((?:\\.|(?!\1).)*)\1\s*\)/g;
+  const pluralPattern =
+    /\bpluralText\([^,]+,\s*"((?:\\.|[^"\\])*)"\s*,\s*"((?:\\.|[^"\\])*)"\s*\)/g;
+  const unescape = (value) => value.replace(/\\(['"`\\])/g, '$1').replace(/\\n/g, '\n');
   for (const file of walk(resolve('src'))) {
     const raw = readFileSync(file, 'utf8');
     for (const match of raw.matchAll(pattern)) {
-      strings.add(match[2].replace(/\\(['"`\\])/g, '$1').replace(/\\n/g, '\n'));
+      strings.add(unescape(match[2]));
+    }
+    for (const match of raw.matchAll(pluralPattern)) {
+      strings.add(unescape(match[1]));
+      strings.add(unescape(match[2]));
     }
   }
   return [...strings].sort();

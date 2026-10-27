@@ -109,8 +109,6 @@ const de: Record<string, string> = {
   "Delete all": "Alle löschen",
   "Restore": "Wiederherstellen",
   "Delete forever": "Endgültig löschen",
-  "Danger zone": "Gefahrenzone",
-  "Rebuilding the vault index lands in a later phase. Vault files are never touched automatically.": "Der Neuaufbau des Vault-Index folgt später. Vault-Dateien werden nie automatisch verändert.",
   "About": "Über",
   "Version": "Version",
   "License": "Lizenz",
@@ -232,8 +230,7 @@ const de: Record<string, string> = {
   "at the lab": "im Labor",
   "of 5 stars": "von 5 Sternen",
   "rolls": "Filme",
-  "rolls self-developed": "Filme selbst entwickelt",
-  "self-dev chemistry; lab prices come later": "Selbstentwicklungs-Chemie; Laborpreise folgen später",
+  "self-development chemistry and lab drop-offs": "Selbstentwicklungs-Chemie und Laborabgaben",
   "total ÷ flagged keepers": "Gesamt ÷ markierte Keeper",
   "1 image file found": "1 Bilddatei gefunden",
   "4 inversions/min": "4 Kippbewegungen/min",
@@ -406,6 +403,46 @@ const de: Record<string, string> = {
   "item": "Eintrag",
   "items": "Einträge",
   "unknown origin — cannot restore": "unbekannte Herkunft — Wiederherstellen nicht möglich",
+  "CLA": "CLA",
+  "Light seals": "Lichtdichtungen",
+  "Shutter test": "Verschlusstest",
+  "Battery": "Batterie",
+  "Repair": "Reparatur",
+  "Excellent": "Ausgezeichnet",
+  "Good": "Gut",
+  "Fair": "Mittel",
+  "Poor": "Schlecht",
+  "Failed to save": "Speichern fehlgeschlagen",
+  "Close": "Schließen",
+  "Unknown": "Unbekannt",
+  "Unknown film": "Unbekannter Film",
+  "capacity": "Kapazität",
+  "at": "bei",
+  "camera": "Kamera",
+  "lens": "Objektiv",
+  "↑↓ navigate · ↵ open · esc close": "↑↓ navigieren · ↵ öffnen · esc schließen",
+  "No rolls assigned to cameras yet.": "Noch keine Filme einer Kamera zugeordnet.",
+  "e.g. Full service, shutter speeds verified": "z. B. Komplettservice, Verschlusszeiten geprüft",
+  "e.g. Foto Müller": "z. B. Foto Müller",
+  "Film amber": "Filmbernstein",
+  "Safelight red": "Safelight-Rot",
+  "Sage": "Salbei",
+  "Ice blue": "Eisblau",
+  "Mauve": "Mauve",
+  "Pick a new file name — the original scan is never overwritten.": "Wähle einen anderen Dateinamen — der Original-Scan wird nie überschrieben.",
+  "Changes could not be saved to disk.": "Änderungen konnten nicht auf die Festplatte geschrieben werden.",
+  "Retry": "Erneut versuchen",
+  "Dismiss": "Ausblenden",
+  "Some vault files could not be read and were moved to .filmlogpro/quarantine.": "Einige Vault-Dateien konnten nicht gelesen werden und wurden nach .filmlogpro/quarantine verschoben.",
+  "The last vault could not be opened": "Der zuletzt geöffnete Vault konnte nicht geöffnet werden",
+  "Dev session": "Entwicklungssitzung",
+  "self-developed roll": "selbst entwickelter Film",
+  "self-developed rolls": "selbst entwickelte Filme",
+  "roll logged": "Film erfasst",
+  "roll in vault": "Film im Vault",
+  "Toggle shopping item": "Einkaufslisteneintrag umschalten",
+  "Open full size": "In Vollgröße öffnen",
+  "deleted roll": "gelöschter Film",
 // DEEPL-BLOCK-END
 };
 
@@ -415,6 +452,10 @@ export function deTranslation(text: string): string {
 
 export function tGlobal(text: string): string {
   return useStore.getState().lang === "de" ? deTranslation(text) : text;
+}
+
+export function pluralText(count: number, singular: string, plural: string): string {
+  return count === 1 ? tGlobal(singular) : tGlobal(plural);
 }
 
 export function useT(): (text: string) => string {

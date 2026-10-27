@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../store";
 import { repo } from "../repo";
 import { useT } from "../i18n";
+import { rollStatusText, verdictText } from "../statusLabels";
 import { stockLabel } from "../stocks";
 
 interface Result {
@@ -72,6 +73,7 @@ export default function CommandPalette() {
   const setPaletteOpen = useStore((s) => s.setPaletteOpen);
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
+  const lang = useStore((s) => s.lang);
 
   const results = useMemo<Result[]>(() => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -82,7 +84,7 @@ export default function CommandPalette() {
         kind: "roll",
         id: roll.id,
         title: `#${String(roll.number).padStart(3, "0")} — ${stockLabel(roll.stockRef)} @ ${roll.ei}`,
-        sub: `${roll.status} · ${roll.dateLoaded}${roll.location ? ` · ${roll.location}` : ""}`,
+        sub: `${rollStatusText(roll.status)} · ${roll.dateLoaded}${roll.location ? ` · ${roll.location}` : ""}`,
         thumbPath: frameAbsPath(roll.scanFolder, roll.frames.find((f) => f.fileName)?.fileName),
       });
       for (const frame of roll.frames) {
@@ -90,7 +92,7 @@ export default function CommandPalette() {
           all.push({
             kind: "frame",
             id: `${roll.id}:${frame.index}`,
-            title: `#${String(roll.number).padStart(3, "0")} · Frame ${frame.index}`,
+            title: `#${String(roll.number).padStart(3, "0")} · ${t("Frame")} ${frame.index}`,
             sub: [...frame.tags, frame.note].filter(Boolean).join(" · "),
             thumbPath: frameAbsPath(roll.scanFolder, frame.fileName),
           });
@@ -98,17 +100,17 @@ export default function CommandPalette() {
       }
     }
     for (const camera of gear?.cameras ?? []) {
-      all.push({ kind: "gear", id: camera.id, title: camera.name, sub: `camera · ${camera.mount}` });
+      all.push({ kind: "gear", id: camera.id, title: camera.name, sub: `${t("camera")} · ${camera.mount}` });
     }
     for (const lens of gear?.lenses ?? []) {
-      all.push({ kind: "gear", id: lens.id, title: lens.designation, sub: `lens · ${lens.mount}` });
+      all.push({ kind: "gear", id: lens.id, title: lens.designation, sub: `${t("lens")} · ${lens.mount}` });
     }
     for (const session of sessions ?? []) {
       all.push({
         kind: "session",
         id: session.id,
-        title: `${session.date} — ${session.kind === "lab" ? "Lab" : session.developer}`,
-        sub: session.notes ?? session.results.map((r) => r.verdict).join(", "),
+        title: `${session.date} — ${session.developer}`,
+        sub: session.notes ?? session.results.map((r) => verdictText(r.verdict)).join(", "),
       });
     }
 
@@ -121,7 +123,7 @@ export default function CommandPalette() {
         return terms.every((t) => haystack.includes(t));
       })
       .slice(0, 12);
-  }, [query, rolls, gear, sessions]);
+  }, [query, rolls, gear, sessions, lang]);
 
   useEffect(() => {
     setCursor(0);
@@ -172,7 +174,7 @@ export default function CommandPalette() {
             />
           ))}
         </div>
-        <div className="palette-foot">↑↓ navigate · ↵ open · esc close</div>
+        <div className="palette-foot">{t("↑↓ navigate · ↵ open · esc close")}</div>
       </div>
     </div>
   );

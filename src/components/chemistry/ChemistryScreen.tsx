@@ -2,8 +2,9 @@ import { useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { STOCKS, stockLabel } from "../../stocks";
-import { useT } from "../../i18n";
+import { useT, pluralText } from "../../i18n";
 import { capacityText, chemistryKindText, storageText } from "../../statusLabels";
+import { onActivate } from "../../utils/a11y";
 import type { ChemistryData, ChemistryItem, ChemistryKind } from "../../types";
 
 const KINDS: ChemistryKind[] = ["bw-dev", "color-kit", "fixer", "wetting", "stop", "other"];
@@ -441,12 +442,12 @@ export default function ChemistryScreen() {
                     <>
                       <div className="progress"><i style={{ width: `${pct}%` }} /></div>
                       <div className="progress-label">
-                        <span>{item.usedRolls} {t("of")} ~{item.capacityRolls} {t("rolls")}</span>
+                        <span>{item.usedRolls} {t("of")} ~{item.capacityRolls} {pluralText(item.capacityRolls, "roll", "rolls")}</span>
                         <span>{pct}%</span>
                       </div>
                     </>
                   ) : (
-                    <div className="meta" style={{ marginTop: 8 }}>{item.usedRolls} {t("rolls logged")}</div>
+                    <div className="meta" style={{ marginTop: 8 }}>{item.usedRolls} {pluralText(item.usedRolls, "roll logged", "rolls logged")}</div>
                   )}
                   <div className="btn-row" style={{ marginTop: 12 }}>
                     <button className="btn" onClick={() => void updateChemistryItem(item.id, { usedRolls: Math.max(0, item.usedRolls - 1) })}>−1</button>
@@ -499,6 +500,10 @@ export default function ChemistryScreen() {
                     className={`chip${item.done ? " on" : ""}`}
                     onClick={() => void toggleShoppingItem(item.id)}
                     role="button"
+                    tabIndex={0}
+                    aria-pressed={item.done}
+                    aria-label={t("Toggle shopping item")}
+                    onKeyDown={onActivate(() => void toggleShoppingItem(item.id))}
                   >
                     {item.done ? "✓" : "○"}
                   </span>

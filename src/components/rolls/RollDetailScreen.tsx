@@ -7,9 +7,11 @@ import { useStore } from "../../store";
 import { repo } from "../../repo";
 import { stockLabel, BW_DEVELOPERS } from "../../stocks";
 import { buildContactSheetBase64 } from "../../utils/contactSheet";
+import { formatMoney } from "../../utils/format";
 import { statusBadgeClass } from "./RollsScreen";
 import { rollStatusText } from "../../statusLabels";
-import { useT } from "../../i18n";
+import { useT, pluralText } from "../../i18n";
+import { onActivate } from "../../utils/a11y";
 import type { Frame, FrameGeometry, Roll } from "../../types";
 
 function FrameStars({
@@ -30,6 +32,10 @@ function FrameStars({
             className={n <= value ? "" : "off"}
             onClick={() => onChange(n === value ? 0 : n)}
             role="button"
+            tabIndex={0}
+            aria-label={`${n}/5`}
+            aria-pressed={n <= value}
+            onKeyDown={onActivate(() => onChange(n === value ? 0 : n))}
           >
             ★
           </span>
@@ -83,12 +89,12 @@ function FrameImage({
 
   if (thumb) {
     if (variant === "cell") {
-      return <img className="frame-img" src={thumb} alt={`Frame ${frame.index}`} />;
+      return <img className="frame-img" src={thumb} alt={`${t("Frame")} ${frame.index}`} />;
     }
     if (variant === "fit") {
-      return <img className="frame-img fit" src={thumb} alt={`Frame ${frame.index}`} />;
+      return <img className="frame-img fit" src={thumb} alt={`${t("Frame")} ${frame.index}`} />;
     }
-    return <img src={thumb} alt={`Frame ${frame.index}`} />;
+    return <img src={thumb} alt={`${t("Frame")} ${frame.index}`} />;
   }
   return (
     <div className={variant === "fit" ? "frame-placeholder tall" : "frame-placeholder"}>
@@ -113,6 +119,10 @@ function FrameCell({
       className={`frame g2${selected ? " sel" : ""}`}
       onClick={onSelect}
       role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      aria-label={`${frame.index}`}
+      onKeyDown={onActivate(onSelect)}
     >
       <FrameImage roll={roll} frame={frame} maxSide={640} variant="cell" />
       <span className="num">{frame.index}</span>
@@ -124,6 +134,37 @@ function FrameCell({
 
 function FrameStarsText(rating: number): string {
   return "★".repeat(rating) + "☆".repeat(5 - rating);
+}
+
+function TagField({
+  tags,
+  onCommit,
+  placeholder,
+}: {
+  tags: string[];
+  onCommit: (tags: string[]) => void;
+  placeholder: string;
+}) {
+  const [draft, setDraft] = useState(tags.join(", "));
+
+  const update = (value: string) => {
+    setDraft(value);
+    onCommit(value.split(",").map((tag) => tag.trim()).filter(Boolean));
+  };
+
+  return (
+    <input
+      value={draft}
+      onChange={(e) => update(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+      placeholder={placeholder}
+    />
+  );
 }
 
 function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
@@ -164,10 +205,10 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   };
 
   return (
-    <Modal title={`${t("Development")} — Roll #${String(roll.number).padStart(3, "0")}`} onClose={onClose}>
+    <Modal title={`${t("Development")} — ${t("Roll")} #${String(roll.number).padStart(3, "0")}`} onClose={onClose}>
       <div className="seg" style={{ marginBottom: 14 }}>
-        <span className={kind === "self" ? "on" : ""} onClick={() => setKind("self")}>{t("Self-developed")}</span>
-        <span className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")}>{t("Lab")}</span>
+        <span className={kind === "self" ? "on" : ""} onClick={() => setKind("self")} role="button" tabIndex={0} aria-pressed={kind === "self"} onKeyDown={onActivate(() => setKind("self"))}>{t("Self-developed")}</span>
+        <span className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")} role="button" tabIndex={0} aria-pressed={kind === "lab"} onKeyDown={onActivate(() => setKind("lab"))}>{t("Lab")}</span>
       </div>
       {kind === "self" ? (
         <div className="form-grid">
@@ -400,6 +441,7 @@ function escXml(value: string): string {
 
 export default function RollDetailScreen({ roll }: { roll: Roll }) {
   const t = useT();
+  const lang = useStore((s) => s.lang);
   const closeRoll = useStore((s) => s.closeRoll);
   const gear = useStore((s) => s.gear);
   const updateFrame = useStore((s) => s.updateFrame);
@@ -501,14 +543,19 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
   const bakeFrame = async (frame: Frame) => {
     if (!roll.scanFolder || !frame.fileName) return;
     const base = frame.fileName.replace(/\.[^.]+$/, "");
+    const source = `${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`;
     const dest = await saveDialog({
       defaultPath: `${roll.scanFolder.replace(/[\\/]+$/, "")}/${base}-corrected.jpg`,
       filters: [{ name: "JPEG", extensions: ["jpg"] }],
     });
     if (!dest) return;
+    if (String(dest).trim().toLowerCase() === source.trim().toLowerCase()) {
+      window.alert(t("Pick a new file name — the original scan is never overwritten."));
+      return;
+    }
     try {
       await repo.bakeCorrected(
-        `${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`,
+        source,
         dest as string,
         geometryOf(frame)
       );
@@ -634,10 +681,10 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
     <>
       <div className="detail-head">
         <div className="crumb">
-          <span className="crumb-link" onClick={closeRoll} role="button">{t("Rolls")}</span> / <b>#{String(roll.number).padStart(3, "0")}</b>
+          <span className="crumb-link" onClick={closeRoll} role="button" tabIndex={0} onKeyDown={onActivate(closeRoll)}>{t("Rolls")}</span> / <b>#{String(roll.number).padStart(3, "0")}</b>
         </div>
         <h1>
-          Roll #{String(roll.number).padStart(3, "0")} — {stockLabel(roll.stockRef)}{" "}
+          {t("Roll")} #{String(roll.number).padStart(3, "0")} — {stockLabel(roll.stockRef)}{" "}
           <small>@ EI {roll.ei}{roll.pushStops !== 0 ? ` · ${roll.pushStops > 0 ? "+" : ""}${roll.pushStops} ${Math.abs(roll.pushStops) > 1 ? t("stops") : t("stop")}` : ""}</small>
         </h1>
         <div className="chips">
@@ -649,7 +696,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           {roll.dateFinished && <span className="mchip">{t("Finished")} <b>{roll.dateFinished}</b></span>}
           {roll.location && <span className="mchip">{t("Location")} <b>{roll.location}</b></span>}
           {roll.dev && <span className="mchip">{t("Dev")} <b>{[roll.dev.developer, roll.dev.dilution, roll.dev.tempC != null ? `${roll.dev.tempC}°C` : null, roll.dev.time].filter(Boolean).join(" · ")}</b></span>}
-          {roll.lab && <span className="mchip">{t("Lab")} <b>{[roll.lab.labName, roll.lab.cost ? `€${roll.lab.cost}` : null].filter(Boolean).join(" · ")}</b></span>}
+          {roll.lab && <span className="mchip">{t("Lab")} <b>{[roll.lab.labName, roll.lab.cost ? formatMoney(roll.lab.cost, lang) : null].filter(Boolean).join(" · ")}</b></span>}
           {roll.archive && <span className="mchip">{t("Archive")} <b>{t("Binder")} {roll.archive.binder} · {t("Page")} {roll.archive.page}</b></span>}
           {roll.defaultExposure && (
             <span className="mchip">
@@ -708,14 +755,22 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           </div>
           <div className="sprockets" />
           <div className="strip-note">
-            {roll.frames.length} {t("frames")} · {keepers} {t("keepers")} · ★ {t("rate with 1-5")} · ⚑ {t("toggle keeper with X")} · {t("move with J/K or arrows")}
+            {roll.frames.length} {pluralText(roll.frames.length, "frame", "frames")} · {keepers} {pluralText(keepers, "keeper", "keepers")} · ★ {t("rate with 1-5")} · ⚑ {t("toggle keeper with X")} · {t("move with J/K or arrows")}
           </div>
         </div>
       )}
 
       {frame && (
         <div className="frame-panel">
-          <div className="frame-preview" style={{ cursor: "zoom-in" }} onClick={() => setLightbox(true)}>
+          <div
+            className="frame-preview"
+            style={{ cursor: "zoom-in" }}
+            onClick={() => setLightbox(true)}
+            role="button"
+            tabIndex={0}
+            aria-label={t("Open full size")}
+            onKeyDown={onActivate(() => setLightbox(true))}
+          >
             <FrameImage roll={roll} frame={frame} maxSide={1600} variant="fit" />
           </div>
           <div className="frame-info">
@@ -758,11 +813,10 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
             </div>
             <label className="form-field">
               <span>{t("Tags (comma separated)")}</span>
-              <input
-                value={frame.tags.join(", ")}
-                onChange={(e) =>
-                  patchFrame({ tags: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) })
-                }
+              <TagField
+                key={frame.index}
+                tags={frame.tags}
+                onCommit={(tags) => patchFrame({ tags })}
                 placeholder={t("street, athens, rain")}
               />
             </label>

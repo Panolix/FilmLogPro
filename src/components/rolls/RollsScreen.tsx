@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import RollFormModal from "./RollFormModal";
 import { useStore } from "../../store";
 import { stockById } from "../../stocks";
-import { useT } from "../../i18n";
+import { useT, pluralText } from "../../i18n";
+import { onActivate } from "../../utils/a11y";
 import { rollStatusText } from "../../statusLabels";
 import type { Roll, RollStatus } from "../../types";
 
@@ -45,7 +46,13 @@ function RollCard({ roll }: { roll: Roll }) {
       : null;
 
   return (
-    <div className={`card ${borderClass(roll.status)}`} onClick={() => openRoll(roll.id)}>
+    <div
+      className={`card ${borderClass(roll.status)}`}
+      onClick={() => openRoll(roll.id)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={onActivate(() => openRoll(roll.id))}
+    >
       <div className="card-top">
         <div>
           <span className="film-chip">
@@ -53,7 +60,7 @@ function RollCard({ roll }: { roll: Roll }) {
             <b>{stock.name}</b> @ {roll.ei}
             {roll.pushStops !== 0 ? ` · ${roll.pushStops > 0 ? "+" : ""}${roll.pushStops}` : ""}
           </span>
-          <h3 style={{ marginTop: 6 }}>Roll #{String(roll.number).padStart(3, "0")}</h3>
+          <h3 style={{ marginTop: 6 }}>{t("Roll")} #{String(roll.number).padStart(3, "0")}</h3>
         </div>
         <span className={`badge ${statusBadgeClass(roll.status)}`}>{rollStatusText(roll.status)}</span>
       </div>
@@ -93,7 +100,7 @@ export default function RollsScreen() {
       <div className="topbar">
         <div>
           <h1>{t("Rolls")}</h1>
-          <div className="sub">{rolls?.length ?? 0} {t("rolls in vault")}</div>
+          <div className="sub">{rolls?.length ?? 0} {pluralText(rolls?.length ?? 0, "roll in vault", "rolls in vault")}</div>
         </div>
         <div className="actions">
           <button className="btn primary" onClick={() => setShowNew(true)}>{t("New roll")}</button>

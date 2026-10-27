@@ -1,12 +1,14 @@
 import { useMemo } from "react";
 import { useStore } from "../../store";
 import { stockById, stockLabel } from "../../stocks";
-import { useT } from "../../i18n";
+import { tGlobal, useT, pluralText } from "../../i18n";
+import { formatMoney } from "../../utils/format";
 
 const DONUT_COLORS = ["#ffb366", "#6a9bd8", "#4caf50", "#a78bda", "#e07a5f", "#8fa8c9"];
 
 export default function StatsScreen() {
   const t = useT();
+  const lang = useStore((s) => s.lang);
   const rolls = useStore((s) => s.rolls);
   const gear = useStore((s) => s.gear);
   const chemistry = useStore((s) => s.chemistry);
@@ -34,7 +36,7 @@ export default function StatsScreen() {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       months.push({
         key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
-        label: d.toLocaleString("en", { month: "short" }),
+        label: d.toLocaleString(lang === "de" ? "de" : "en", { month: "short" }),
         count: 0,
       });
     }
@@ -56,7 +58,7 @@ export default function StatsScreen() {
         id,
         count,
         pct: totalCameraRolls ? Math.round((count / totalCameraRolls) * 100) : 0,
-        name: gear?.cameras.find((c) => c.id === id)?.name ?? "Unknown",
+        name: gear?.cameras.find((c) => c.id === id)?.name ?? tGlobal("Unknown"),
         color: DONUT_COLORS[index % DONUT_COLORS.length],
       }));
 
@@ -90,7 +92,7 @@ export default function StatsScreen() {
       donutGradient,
       keeperByCamera,
     };
-  }, [rolls, gear]);
+  }, [rolls, gear, lang]);
 
   const costs = useMemo(() => {
     const filmPrices = new Map(
@@ -175,11 +177,11 @@ export default function StatsScreen() {
         <div className="panel">
           <h2>{t("Camera usage")}</h2>
           {stats.cameraRows.length === 0 ? (
-            <div className="meta">No rolls assigned to cameras yet.</div>
+            <div className="meta">{t("No rolls assigned to cameras yet.")}</div>
           ) : (
             <div className="donut-wrap">
               <div className="donut" style={{ background: `conic-gradient(${stats.donutGradient})` }}>
-                <div className="center"><b>{stats.total}</b>{t("rolls")}</div>
+                <div className="center"><b>{stats.total}</b>{pluralText(stats.total, "roll", "rolls")}</div>
               </div>
               <div className="legend">
                 {stats.cameraRows.map((c) => (
@@ -210,20 +212,20 @@ export default function StatsScreen() {
         <div className="stat-row" style={{ marginBottom: 0 }}>
           <div className="stat-card">
             <div className="label">{t("Film spend")}</div>
-            <div className="value">€{costs.filmSpend.toFixed(2)}</div>
+            <div className="value">{formatMoney(costs.filmSpend, lang)}</div>
           </div>
           <div className="stat-card">
             <div className="label">{t("Development spend")}</div>
-            <div className="value">€{costs.devSpend.toFixed(2)}</div>
-            <div className="note">{t("self-dev chemistry; lab prices come later")}</div>
+            <div className="value">{formatMoney(costs.devSpend, lang)}</div>
+            <div className="note">{t("self-development chemistry and lab drop-offs")}</div>
           </div>
           <div className="stat-card">
             <div className="label">{t("Total")}</div>
-            <div className="value">€{costs.total.toFixed(2)}</div>
+            <div className="value">{formatMoney(costs.total, lang)}</div>
           </div>
           <div className="stat-card">
             <div className="label">{t("Cost per keeper")}</div>
-            <div className="value">{costs.perKeeper != null ? `€${costs.perKeeper.toFixed(2)}` : "—"}</div>
+            <div className="value">{costs.perKeeper != null ? formatMoney(costs.perKeeper, lang) : "—"}</div>
             <div className="note">{t("total ÷ flagged keepers")}</div>
           </div>
         </div>

@@ -65,13 +65,32 @@ export async function buildContactSheetBase64(
     ]
       .filter(Boolean)
       .join("   |   ");
-    doc.text(meta, margin, first ? 20 : 15);
-    return first ? 27 : 22;
+    const metaLines = doc.splitTextToSize(meta, pageW - margin * 2);
+    doc.text(metaLines, margin, first ? 20 : 15);
+    const metaBottom = (first ? 20 : 15) + Math.max(1, metaLines.length) * 4.2;
+    return metaBottom + 3;
   };
 
   let skipped = 0;
   let framesOnPage = 0;
   let cursorY = drawHeader(true);
+
+  const thumbnails = new Map<number, string | null>();
+  const scanFolder = roll.scanFolder;
+  if (scanFolder && roll.frames.length > 0) {
+    const queue = [...roll.frames];
+    const workerCount = Math.min(4, queue.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (queue.length > 0) {
+          const frame = queue.shift();
+          if (!frame) break;
+          const image = await getFrameImage(scanFolder, frame);
+          thumbnails.set(frame.index, image?.data ?? null);
+        }
+      })
+    );
+  }
 
   for (const frame of roll.frames) {
     if (framesOnPage >= CELL_COLS * CELL_ROWS) {
@@ -84,10 +103,10 @@ export async function buildContactSheetBase64(
     const x = margin + col * (cellW + gap);
     const y = cursorY + row * rowH;
 
-    const image = roll.scanFolder ? await getFrameImage(roll.scanFolder, frame) : null;
-    if (image) {
+    const data = thumbnails.get(frame.index) ?? null;
+    if (data) {
       try {
-        doc.addImage(image.data, image.format, x, y, cellW, imgH);
+        doc.addImage(data, "JPEG", x, y, cellW, imgH);
       } catch {
         doc.setFillColor(30, 30, 30);
         doc.rect(x, y, cellW, imgH, "F");

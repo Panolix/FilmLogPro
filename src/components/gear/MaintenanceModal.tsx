@@ -2,16 +2,10 @@ import { useState } from "react";
 import Modal from "../Modal";
 import { useT } from "../../i18n";
 import { useStore } from "../../store";
+import { maintenanceKindText } from "../../statusLabels";
 import type { MaintenanceKind } from "../../types";
 
-const KINDS: { value: MaintenanceKind; label: string }[] = [
-  { value: "cla", label: "CLA" },
-  { value: "light-seals", label: "Light seals" },
-  { value: "shutter-test", label: "Shutter test" },
-  { value: "battery", label: "Battery" },
-  { value: "repair", label: "Repair" },
-  { value: "other", label: "Other" },
-];
+const KINDS: MaintenanceKind[] = ["cla", "light-seals", "shutter-test", "battery", "repair", "other"];
 
 interface MaintenanceModalProps {
   onClose: () => void;
@@ -40,7 +34,7 @@ export default function MaintenanceModal({ onClose }: MaintenanceModalProps) {
       await addMaintenance({ gearId, kind, date, details: details.trim() });
       onClose();
     } catch (error) {
-      window.alert(`Failed to save: ${error}`);
+      window.alert(`${t("Failed to save")}: ${error}`);
     } finally {
       setSaving(false);
     }
@@ -61,7 +55,7 @@ export default function MaintenanceModal({ onClose }: MaintenanceModalProps) {
           <span>{t("Type")}</span>
           <select value={kind} onChange={(e) => setKind(e.target.value as MaintenanceKind)}>
             {KINDS.map((k) => (
-              <option key={k.value} value={k.value}>{t(k.label)}</option>
+              <option key={k} value={k}>{maintenanceKindText(k)}</option>
             ))}
           </select>
         </label>
@@ -71,7 +65,7 @@ export default function MaintenanceModal({ onClose }: MaintenanceModalProps) {
         </label>
         <label className="form-field span-2">
           <span>{t("Details")}</span>
-          <input value={details} onChange={(e) => setDetails(e.target.value)} placeholder="e.g. Full service, shutter speeds verified" />
+          <input value={details} onChange={(e) => setDetails(e.target.value)} placeholder={t("e.g. Full service, shutter speeds verified")} />
         </label>
       </div>
       <div className="modal-foot">

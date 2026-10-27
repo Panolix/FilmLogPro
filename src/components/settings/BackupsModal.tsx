@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Modal from "../Modal";
 import { repo } from "../../repo";
+import { useStore } from "../../store";
 import { useT } from "../../i18n";
 
 interface BackupEntry {
@@ -42,6 +43,8 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
     }
     try {
       const count = await repo.restoreBackup(entry.name);
+      await useStore.getState().reloadData();
+      await refresh();
       window.alert(`${t("Restored")} ${count} ${count === 1 ? t("file") : t("files")}.`);
       onClose();
     } catch (error) {

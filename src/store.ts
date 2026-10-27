@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { load } from "@tauri-apps/plugin-store";
-import { repo, newId, flushQueuedWrites, writeJsonQueued } from "./repo";
+import { repo, newId, flushQueuedWrites, writeJsonQueued, retryFailedWrites, setWriteErrorHandler, clearFailedWrites } from "./repo";
 import { mergeFrames } from "./utils/frames";
 import { tGlobal } from "./i18n";
 import { stockLabel } from "./stocks";
@@ -40,14 +40,41 @@ const EMPTY_CHEMISTRY: ChemistryData = { filmStock: [], chemistry: [], shoppingL
 const rollPath = (id: string) => `Rolls/${id}.json`;
 const sessionPath = (id: string) => `Dev Sessions/${id}.json`;
 
-async function loadVaultData() {
-  const [gear, rolls, sessions, chemistry] = await Promise.all([
-    repo.readJson<GearData>(GEAR_FILE),
-    loadJsonList<Roll>("Rolls", (r) => (r as Roll).number),
-    loadJsonList<DevSession>("Dev Sessions", (s) => (s as DevSession).date),
-    repo.readJson<ChemistryData>(CHEMISTRY_FILE),
+async function quarantineFile(relPath: string, issues: string[]): Promise<void> {
+  try {
+    await repo.quarantineFile(relPath);
+  } catch {
+    // The file could not be moved (missing/permissions) — still report it.
+  }
+  issues.push(relPath);
+}
+
+async function loadVaultData(): Promise<{
+  gear: GearData;
+  rolls: Roll[];
+  sessions: DevSession[];
+  chemistry: ChemistryData;
+  issues: string[];
+}> {
+  const issues: string[] = [];
+  const readSeed = async <T>(rel: string, fallback: T): Promise<T> => {
+    try {
+      return await repo.readJson<T>(rel);
+    } catch {
+      await quarantineFile(rel, issues);
+      await repo.writeJson(rel, fallback).catch(() => undefined);
+      return fallback;
+    }
+  };
+  const [gear, chemistry] = await Promise.all([
+    readSeed<GearData>(GEAR_FILE, EMPTY_GEAR),
+    readSeed<ChemistryData>(CHEMISTRY_FILE, EMPTY_CHEMISTRY),
   ]);
-  return { gear, rolls, sessions, chemistry };
+  const [rolls, sessions] = await Promise.all([
+    loadJsonList<Roll>("Rolls", (r) => r.number, issues),
+    loadJsonList<DevSession>("Dev Sessions", (s) => s.date, issues),
+  ]);
+  return { gear, rolls, sessions, chemistry, issues };
 }
 
 interface AppState {
@@ -68,6 +95,11 @@ interface AppState {
   vaultRecents: string[];
   importMode: "reference" | "copy";
   paletteOpen: boolean;
+  loadIssues: string[];
+  openError: string | null;
+  writeError: string | null;
+  dismissLoadIssues: () => void;
+  retryWrites: () => Promise<void>;
   setScreen: (screen: Screen) => void;
   openRoll: (id: string) => void;
   closeRoll: () => void;
@@ -124,6 +156,7 @@ interface AppState {
     stockTime?: string;
     agitation?: string;
     notes?: string;
+    labName?: string;
     rolls: { rollId: string; verdict: string }[];
   }) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
@@ -158,9 +191,24 @@ function sortMaintenance(entries: MaintenanceEntry[]): MaintenanceEntry[] {
   return [...entries].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-async function loadJsonList<T>(dir: string, sortKey: (item: T) => string | number): Promise<T[]> {
+async function loadJsonList<T>(
+  dir: string,
+  sortKey: (item: T) => string | number,
+  issues: string[]
+): Promise<T[]> {
   const names = await repo.listJson(dir);
-  const items = await Promise.all(names.map((n) => repo.readJson<T>(`${dir}/${n}`)));
+  const loaded = await Promise.all(
+    names.map(async (n): Promise<T | null> => {
+      const relPath = `${dir}/${n}`;
+      try {
+        return await repo.readJson<T>(relPath);
+      } catch {
+        await quarantineFile(relPath, issues);
+        return null;
+      }
+    })
+  );
+  const items = loaded.filter((item) => item !== null) as T[];
   items.sort((a, b) => {
     const ka = sortKey(a);
     const kb = sortKey(b);
@@ -189,7 +237,7 @@ function applyAccent(color: string) {
 async function snapshotData(file: string, data: unknown): Promise<void> {
   const stamp = Date.now();
   try {
-    await repo.writeJson(`Snapshots/${file}-${stamp}.json`, data);
+    await repo.writeJson(`.filmlogpro/snapshots/${file}-${stamp}.json`, data);
   } catch {
     return;
   }
@@ -225,6 +273,27 @@ function busyCameraError(roll: Roll): Error {
   return new Error(
     `${tGlobal("Camera already has roll")} #${String(roll.number).padStart(3, "0")} ${tGlobal("loaded").toLowerCase()}`
   );
+}
+
+async function maxTrashedRollNumber(): Promise<number> {
+  try {
+    const items = await repo.listTrash();
+    const numbers = await Promise.all(
+      items
+        .filter((item) => item.origin === "Rolls")
+        .map(async (item) => {
+          try {
+            const roll = await repo.readJson<Roll>(`Trash/${item.name}`);
+            return Number(roll.number) || 0;
+          } catch {
+            return 0;
+          }
+        })
+    );
+    return numbers.reduce((max, n) => Math.max(max, n), 0);
+  } catch {
+    return 0;
+  }
 }
 
 function applyTheme(theme: ThemeSetting, accent: string) {
@@ -269,6 +338,20 @@ export const useStore = create<AppState>((set, get) => ({
   vaultRecents: [],
   importMode: "reference",
   paletteOpen: false,
+  loadIssues: [],
+  openError: null,
+  writeError: null,
+
+  dismissLoadIssues: () => set({ loadIssues: [] }),
+
+  retryWrites: async () => {
+    set({ writeError: null });
+    try {
+      await retryFailedWrites();
+    } catch (error) {
+      set({ writeError: error instanceof Error ? error.message : String(error) });
+    }
+  },
 
   setScreen: (screen) => set({ screen }),
   openRoll: (id) => set({ selectedRollId: id, screen: "rolls" }),
@@ -278,13 +361,8 @@ export const useStore = create<AppState>((set, get) => ({
 
   reloadData: async () => {
     await flushQueuedWrites();
-    const [gear, rolls, sessions, chemistry] = await Promise.all([
-      repo.readJson<GearData>(GEAR_FILE),
-      loadJsonList<Roll>("Rolls", (r) => (r as Roll).number),
-      loadJsonList<DevSession>("Dev Sessions", (s) => (s as DevSession).date),
-      repo.readJson<ChemistryData>(CHEMISTRY_FILE),
-    ]);
-    set({ gear, rolls, sessions, chemistry });
+    const { issues, ...data } = await loadVaultData();
+    set({ ...data, loadIssues: issues, openError: null });
   },
 
   setTheme: async (theme) => {
@@ -396,11 +474,13 @@ export const useStore = create<AppState>((set, get) => ({
       }
       if (saved) {
         const info = await initVault(saved);
-        const data = await loadVaultData();
+        const { issues, ...data } = await loadVaultData();
         set({
           vaultPath: info.path,
           vaultInfo: info,
           ...data,
+          loadIssues: issues,
+          openError: null,
           ready: true,
           accent: accent ?? "#ffb366",
         });
@@ -422,8 +502,11 @@ export const useStore = create<AppState>((set, get) => ({
         }
         return;
       }
-    } catch {
-      set({ ready: true });
+    } catch (error) {
+      set({
+        ready: true,
+        openError: error instanceof Error ? error.message : String(error),
+      });
       return;
     }
     set({ ready: true });
@@ -432,17 +515,25 @@ export const useStore = create<AppState>((set, get) => ({
   pickVault: async () => {
     const selection = await open({ directory: true, multiple: false });
     if (!selection) return;
-    await get().switchVault(selection as string);
+    try {
+      await get().switchVault(selection as string);
+    } catch (error) {
+      set({ openError: error instanceof Error ? error.message : String(error) });
+    }
   },
 
   switchVault: async (path) => {
     await flushQueuedWrites();
+    clearFailedWrites();
     const info = await initVault(path);
-    const data = await loadVaultData();
+    const { issues, ...data } = await loadVaultData();
     set({
       vaultPath: info.path,
       vaultInfo: info,
       ...data,
+      loadIssues: issues,
+      openError: null,
+      writeError: null,
       selectedRollId: null,
       screen: "dashboard",
     });
@@ -529,9 +620,10 @@ export const useStore = create<AppState>((set, get) => ({
     const existing = get().rolls ?? [];
     const conflict = cameraConflict(existing, data.cameraId);
     if (conflict) throw busyCameraError(conflict);
+    const trashedMax = await maxTrashedRollNumber();
     const roll: Roll = {
       id: newId(),
-      number: existing.reduce((m, r) => Math.max(m, r.number), 0) + 1,
+      number: Math.max(existing.reduce((m, r) => Math.max(m, r.number), 0), trashedMax) + 1,
       stockRef: data.stockRef,
       stockName: stockLabel(data.stockRef),
       ei: data.ei,
@@ -567,6 +659,30 @@ export const useStore = create<AppState>((set, get) => ({
     const current = get().rolls ?? [];
     set({ rolls: current.filter((r) => r.id !== id) });
     if (get().selectedRollId === id) set({ selectedRollId: null });
+
+    const sessions = get().sessions ?? [];
+    const affectedIds = new Set(
+      sessions
+        .filter((s) => s.rolls.includes(id) || s.results.some((r) => r.rollId === id))
+        .map((s) => s.id)
+    );
+    if (affectedIds.size > 0) {
+      const nextSessions = sessions.map((s) =>
+        affectedIds.has(s.id)
+          ? {
+              ...s,
+              rolls: s.rolls.filter((rollId) => rollId !== id),
+              results: s.results.filter((result) => result.rollId !== id),
+            }
+          : s
+      );
+      set({ sessions: nextSessions });
+      await Promise.all(
+        nextSessions
+          .filter((s) => affectedIds.has(s.id))
+          .map((s) => repo.writeJson(sessionPath(s.id), s))
+      );
+    }
   },
 
   markShot: async (id) => {
@@ -635,9 +751,13 @@ export const useStore = create<AppState>((set, get) => ({
           },
         });
       } else {
+        const existingLab = roll.lab;
         await get().updateRoll(item.rollId, {
           status: "developed",
-          lab: { labName: "Lab" },
+          lab: {
+            labName: data.labName || existingLab?.labName || "Lab",
+            cost: existingLab?.cost,
+          },
         });
       }
     }
@@ -658,10 +778,33 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   deleteSession: async (id) => {
+    const current = get().sessions ?? [];
+    const session = current.find((s) => s.id === id);
     await flushQueuedWrites(sessionPath(id));
     await repo.trashFile(sessionPath(id));
-    const current = get().sessions ?? [];
     set({ sessions: current.filter((s) => s.id !== id) });
+    const chemistry = get().chemistry;
+    if (session && chemistry) {
+      const match = chemistry.chemistry.find((c) => c.name === session.developer);
+      if (match) {
+        await get().setChemistry({
+          ...chemistry,
+          chemistry: chemistry.chemistry.map((c) =>
+            c.id === match.id
+              ? { ...c, usedRolls: Math.max(0, c.usedRolls - session.rolls.length) }
+              : c
+          ),
+        });
+      }
+    }
+    if (session && session.kind === "self") {
+      for (const rollId of session.rolls) {
+        const roll = (get().rolls ?? []).find((r) => r.id === rollId);
+        if (roll?.status === "developed" && roll.dev?.sessionRef === session.id) {
+          await get().updateRoll(rollId, { status: "shot", dev: undefined });
+        }
+      }
+    }
   },
 
   updateSession: async (id, patch) => {
@@ -685,6 +828,28 @@ export const useStore = create<AppState>((set, get) => ({
     await repo.writeJson(sessionPath(id), next);
     set({ sessions: [next, ...current.filter((s) => s.id !== id)].sort((a, b) => b.date.localeCompare(a.date)) });
 
+    if (session.developer !== next.developer) {
+      const chemistry = get().chemistry;
+      if (chemistry) {
+        const from = chemistry.chemistry.find((c) => c.name === session.developer);
+        const to = chemistry.chemistry.find((c) => c.name === next.developer);
+        if (from || to) {
+          await get().setChemistry({
+            ...chemistry,
+            chemistry: chemistry.chemistry.map((c) => {
+              if (from && c.id === from.id) {
+                return { ...c, usedRolls: Math.max(0, c.usedRolls - session.rolls.length) };
+              }
+              if (to && c.id === to.id) {
+                return { ...c, usedRolls: c.usedRolls + session.rolls.length };
+              }
+              return c;
+            }),
+          });
+        }
+      }
+    }
+
     if (session.kind === "self") {
       for (const rollId of session.rolls) {
         await get().updateRoll(rollId, {
@@ -696,6 +861,13 @@ export const useStore = create<AppState>((set, get) => ({
             agitation: next.agitation,
             sessionRef: session.id,
           },
+        });
+      }
+    } else {
+      for (const rollId of session.rolls) {
+        const roll = (get().rolls ?? []).find((r) => r.id === rollId);
+        await get().updateRoll(rollId, {
+          lab: { labName: next.developer.trim() || "Lab", cost: roll?.lab?.cost },
         });
       }
     }
@@ -779,3 +951,12 @@ export const useStore = create<AppState>((set, get) => ({
     });
   },
 }));
+
+setWriteErrorHandler((relPath, error) => {
+  if (error === null) {
+    useStore.setState({ writeError: null });
+    return;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  useStore.setState({ writeError: `${relPath}: ${message}` });
+});

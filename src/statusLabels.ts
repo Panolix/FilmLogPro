@@ -1,5 +1,5 @@
 import { tGlobal } from "./i18n";
-import type { ChemistryKind, RollStatus } from "./types";
+import type { ChemistryKind, MaintenanceKind, RollStatus } from "./types";
 
 export function rollStatusText(status: RollStatus): string {
   switch (status) {
@@ -82,5 +82,37 @@ export function storageText(storage: "freezer" | "fridge" | "shelf"): string {
       return tGlobal("Fridge");
     case "shelf":
       return tGlobal("Shelf");
+  }
+}
+
+export function maintenanceKindText(kind: MaintenanceKind): string {
+  switch (kind) {
+    case "cla":
+      return tGlobal("CLA");
+    case "light-seals":
+      return tGlobal("Light seals");
+    case "shutter-test":
+      return tGlobal("Shutter test");
+    case "battery":
+      return tGlobal("Battery");
+    case "repair":
+      return tGlobal("Repair");
+    case "other":
+      return tGlobal("Other");
+  }
+}
+
+export function conditionText(condition: string): string {
+  switch (condition) {
+    case "Excellent":
+      return tGlobal("Excellent");
+    case "Good":
+      return tGlobal("Good");
+    case "Fair":
+      return tGlobal("Fair");
+    case "Poor":
+      return tGlobal("Poor");
+    default:
+      return condition;
   }
 }

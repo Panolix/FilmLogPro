@@ -1,5 +1,10 @@
 import { useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useStore } from "./store";
+import { flushQueuedWrites } from "./repo";
+import { useT } from "./i18n";
 import Sidebar from "./components/Sidebar";
 import CommandPalette from "./components/CommandPalette";
 import Dashboard from "./components/screens/Dashboard";
@@ -13,6 +18,7 @@ import SettingsScreen from "./components/settings/SettingsScreen";
 import Welcome from "./components/Welcome";
 
 export default function App() {
+  const t = useT();
   const vaultPath = useStore((s) => s.vaultPath);
   const screen = useStore((s) => s.screen);
   const rolls = useStore((s) => s.rolls);
@@ -20,10 +26,58 @@ export default function App() {
   const paletteOpen = useStore((s) => s.paletteOpen);
   const setPaletteOpen = useStore((s) => s.setPaletteOpen);
   const bootstrap = useStore((s) => s.bootstrap);
+  const loadIssues = useStore((s) => s.loadIssues);
+  const writeError = useStore((s) => s.writeError);
+  const dismissLoadIssues = useStore((s) => s.dismissLoadIssues);
+  const retryWrites = useStore((s) => s.retryWrites);
 
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    void getCurrentWindow()
+      .onCloseRequested(async (event) => {
+        event.preventDefault();
+        try {
+          await flushQueuedWrites();
+        } finally {
+          await getCurrentWindow().destroy();
+        }
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    void listen("filmlogpro://flush-before-exit", async () => {
+      try {
+        await flushQueuedWrites();
+      } finally {
+        await invoke("finish_exit").catch(() => undefined);
+      }
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -46,6 +100,28 @@ export default function App() {
     <>
       <Sidebar />
       <main className="main">
+        {writeError && (
+          <div className="app-banner app-banner-danger" role="alert">
+            <div className="app-banner-text">
+              <b>{t("Changes could not be saved to disk.")}</b>
+              <span>{writeError}</span>
+            </div>
+            <button className="btn" onClick={() => void retryWrites()}>
+              {t("Retry")}
+            </button>
+          </div>
+        )}
+        {loadIssues.length > 0 && (
+          <div className="app-banner" role="status">
+            <div className="app-banner-text">
+              <b>{t("Some vault files could not be read and were moved to .filmlogpro/quarantine.")}</b>
+              <span>{loadIssues.join(", ")}</span>
+            </div>
+            <button className="btn ghost" onClick={dismissLoadIssues}>
+              {t("Dismiss")}
+            </button>
+          </div>
+        )}
         {screen === "dashboard" && <Dashboard />}
         {screen === "rolls" &&
           (selectedRoll ? <RollDetailScreen roll={selectedRoll} /> : <RollsScreen />)}

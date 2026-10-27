@@ -24,7 +24,9 @@ FilmLogPro owns the post-scan archive workflow.
 
 - **Vault system (local-first)** — choose a folder, everything is stored as plain JSON files
   (`Rolls\`, `Dev Sessions\`, `gear.json`, `chemistry.json`). No accounts, no cloud, fully
-  portable. Scans are **referenced in place**, never copied.
+  portable. Scans are **referenced in place**, never copied. A hidden `.filmlogpro\` folder holds
+  rolling backups, the thumbnail cache, pre-delete snapshots and any file that could not be read
+  (quarantined instead of blocking the vault from opening).
 - **Gear** — cameras & lenses with condition, serials, and a maintenance log (CLA, light seals,
   shutter tests, batteries).
 - **Rolls** — one file per roll, lifecycle-driven: `loaded → shot → developed → scanned → archived`.
@@ -43,7 +45,7 @@ FilmLogPro owns the post-scan archive workflow.
 
 ## Screenshots
 
-See `mockups/` for the approved HTML design mockups; app screenshots will be added with the first release.
+See `mockups/` for the approved HTML design mockups.
 
 ## Building from Source
 

@@ -3,6 +3,7 @@ import GearFormModal from "./GearFormModal";
 import MaintenanceModal from "./MaintenanceModal";
 import { useT } from "../../i18n";
 import { useStore } from "../../store";
+import { conditionText, maintenanceKindText } from "../../statusLabels";
 import type { Camera, Lens } from "../../types";
 
 type ModalState =
@@ -75,7 +76,7 @@ export default function GearScreen() {
                     <h3>{camera.name}</h3>
                     <div className="meta">{camera.format} · {camera.mount}{camera.brand ? ` · ${camera.brand}` : ""}</div>
                   </div>
-                  <span className={`badge ${conditionBadge(camera.condition)}`}>{camera.condition}</span>
+                  <span className={`badge ${conditionBadge(camera.condition)}`}>{conditionText(camera.condition)}</span>
                 </div>
                 <div className="kv">
                   <span className="k">{t("Serial")}</span><span>{camera.serial ?? "—"}</span>
@@ -118,7 +119,7 @@ export default function GearScreen() {
                     <td>{lens.maxAperture || "—"}</td>
                     <td>{gear.cameras.find((c) => c.id === lens.attachedToCameraId)?.name ?? "—"}</td>
                     <td>{lens.serial ?? "—"}</td>
-                    <td><span className={`badge ${conditionBadge(lens.condition)}`}>{lens.condition}</span></td>
+                    <td><span className={`badge ${conditionBadge(lens.condition)}`}>{conditionText(lens.condition)}</span></td>
                   <td>
                     <span className="row-actions">
                       <button className="btn" onClick={() => setModal({ kind: "lens-edit", lens })}>{t("Edit")}</button>
@@ -157,7 +158,7 @@ export default function GearScreen() {
                 <tr key={entry.id}>
                   <td>{entry.date}</td>
                   <td><b>{gearName(entry.gearId)}</b></td>
-                  <td>{entry.kind}</td>
+                  <td>{maintenanceKindText(entry.kind)}</td>
                   <td>{entry.details || "—"}</td>
                 </tr>
               ))}

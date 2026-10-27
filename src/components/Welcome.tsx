@@ -5,6 +5,7 @@ export default function Welcome() {
   const t = useT();
   const pickVault = useStore((s) => s.pickVault);
   const ready = useStore((s) => s.ready);
+  const openError = useStore((s) => s.openError);
 
   return (
     <main className="welcome-screen">
@@ -17,6 +18,11 @@ export default function Welcome() {
         <p className="welcome-text">
           {t("Choose a Vault folder anywhere on your computer. FilmLogPro stores all rolls, dev sessions and inventories there as plain JSON files — no accounts, no cloud, fully portable and backup-friendly. Your scans stay where they are and are referenced in place.")}
         </p>
+        {openError && (
+          <p className="welcome-error">
+            {t("The last vault could not be opened")}: {openError}
+          </p>
+        )}
         <button className="btn primary welcome-btn" onClick={() => void pickVault()} disabled={!ready}>
           {ready ? t("Choose Vault folder…") : t("Starting…")}
         </button>
