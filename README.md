@@ -85,6 +85,8 @@ FilmLogPro/
 
 **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)** — see [LICENSE](LICENSE).
 
+**License text:** [human-readable summary](https://creativecommons.org/licenses/by-nc-sa/4.0/) · [full legal code](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en) · [SPDX entry](https://spdx.org/licenses/CC-BY-NC-SA-4.0.html)
+
 **Source-available, not open source.** You may use, fork, modify and share it
 for non-commercial purposes, provided you credit **Panagiotis Smponias**, link
 back to this repository, state what you changed, and license your version
