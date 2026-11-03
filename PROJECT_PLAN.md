@@ -16,7 +16,7 @@ and stats that close the loop (cost per keeper, keeper rate).
   compete there. **Standalone app** — per user decision, all suite integrations (DarkroomPro,
   FilmGrainPro, City Frame) were removed after being built; they can be re-added later.
 - **Naming**: FilmLogPro (fits DarkroomPro / FilmGrainPro / TeacherPro family).
-- **License**: CC BY-NC 4.0 (family convention).
+- **License**: CC BY-NC-SA 4.0 (family convention).
 - **Author**: Panagiotis Smponias — cityframe-photography.com
 
 ## 2. Stack & Conventions (matching existing apps)
@@ -147,7 +147,7 @@ Rules (carried over from TeacherPro experience):
   - [x] .github/workflows/release.yml — tag-driven, builds Windows MSI + macOS universal DMG +
     Linux deb/rpm/AppImage via tauri-action matrix
   - [x] .github/workflows/ci.yml — frontend build + cargo check on ubuntu/windows/macos
-  - [x] README.md, LICENSE (CC BY-NC 4.0)
+  - [x] README.md, LICENSE (CC BY-NC-SA 4.0)
   - [x] First tagged release v0.1.0 (user decision) + screenshots for README
   - [x] v0.1.0 tag pushed; Release workflow completed — all 3 platforms built (MSI, NSIS exe,
     universal DMG, deb, rpm, AppImage); draft release with 7 assets awaiting publish
@@ -346,7 +346,7 @@ Rules (carried over from TeacherPro experience):
   scan-import prefs, About; JSON bundle + CSV export (`export_bundle` / `save_text_file`).
 - Ctrl/Cmd+K command palette (rolls/frames/gear/sessions) with keyboard navigation.
 - Release pipeline: release.yml (Win/macOS/Linux matrix, tag-driven, sync-version.mjs), ci.yml
-  (frontend + cargo check on 3 OS), README.md, LICENSE (CC BY-NC 4.0).
+  (frontend + cargo check on 3 OS), README.md, LICENSE (CC BY-NC-SA 4.0).
 
 ### 2026-10-10 — Phase 9 complete — all phases implemented (later partially removed, see below)
 - DarkroomPro database parsing in Rust (`read_darkroom_db`): films + developers + per-combo times

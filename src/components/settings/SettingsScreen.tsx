@@ -429,7 +429,7 @@ export default function SettingsScreen() {
             <h2>{t("About")}</h2>
             <div className="kv">
               <span className="k">{t("Version")}</span><span>{appVersion ?? "—"}</span>
-              <span className="k">{t("License")}</span><span>CC BY-NC 4.0 · © 2026 Panagiotis Smponias</span>
+              <span className="k">{t("License")}</span><span>CC BY-NC-SA 4.0 · © 2026 Panagiotis Smponias</span>
               <span className="k">{t("Data")}</span><span>{t("Local-first JSON vault — no accounts, no cloud")}</span>
             </div>
           </div>

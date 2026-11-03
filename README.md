@@ -7,7 +7,7 @@ and stats that close the loop — keeper rate, cost per keeper, rolls by stock.
 Fully standalone: your vault, your machine, plain JSON files.
 
 ![Platform Support](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
-![License](https://img.shields.io/badge/License-CC_BY--NC_4.0-blue)
+[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-blue.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 ![Built with](https://img.shields.io/badge/Built%20with-Rust%20%7C%20Tauri%202%20%7C%20React-orange)
 
 ## Why
@@ -83,7 +83,15 @@ FilmLogPro/
 
 ## License
 
-**Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)** — see [LICENSE](LICENSE).
+**Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)** — see [LICENSE](LICENSE).
+
+**Source-available, not open source.** You may use, fork, modify and share it
+for non-commercial purposes, provided you credit **Panagiotis Smponias**, link
+back to this repository, state what you changed, and license your version
+under the same terms.
+
+**Commercial use requires a paid license** — see [COMMERCIAL.md](COMMERCIAL.md).
+Attribution, share-alike and trademark terms: [NOTICE](NOTICE).
 
 ## Author
 
