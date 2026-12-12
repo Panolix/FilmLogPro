@@ -15,16 +15,9 @@ import { confirmAction, notify } from "../../feedback";
 
 function SegButton({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
   return (
-    <span
-      className={on ? "on" : ""}
-      onClick={onClick}
-      role="button"
-      tabIndex={0}
-      aria-pressed={on}
-      onKeyDown={onActivate(onClick)}
-    >
+    <button type="button" className={on ? "on" : ""} onClick={onClick} aria-pressed={on}>
       {label}
-    </span>
+    </button>
   );
 }
 
@@ -241,11 +234,14 @@ export default function SettingsScreen() {
       filters: [{ name: "CSV", extensions: ["csv"] }],
     });
     if (!path) return;
+    setBusy("csv");
     try {
       await invoke("save_text_file", { path, contents: csv });
       notify(`${t("CSV exported to")}:\n${path}`, "success");
     } catch (error) {
       notify(`${t("Export failed")}: ${error}`, "danger");
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -260,46 +256,24 @@ export default function SettingsScreen() {
 
       <div className="two-col">
         <div>
-          <div className="panel" style={{ marginBottom: 14 }}>
+          <div className="panel" style={{ marginBottom: "var(--sp-4)" }}>
             <h2>{t("Vault")}</h2>
             <div className="set-row">
               <div className="info">
                 <h4>{t("Vault location")}</h4>
                 <div className="desc">{vaultInfo?.path}</div>
                 <div className="desc">
-                  {(rolls ?? []).length} {t("rolls")} · {frames} {t("frames")} · {gear?.cameras.length ?? 0} {t("Cameras")} · {sessions?.length ?? 0} {t("Dev sessions")}
+                  {(rolls ?? []).length} {t("rolls")} · {frames} {t("frames")} · {gear?.cameras.length ?? 0} {t("Cameras")} · {sessions?.length ?? 0} {t("Sessions")}
                 </div>
               </div>
               <div className="control">
                 <button className="btn" onClick={() => setSwitchOpen(true)}>{t("Switch vault…")}</button>
-                <button className="btn" onClick={() => void revealVault()}>{t("Reveal in Explorer")}</button>
-              </div>
-            </div>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("Backup")}</h4>
-                <div className="desc">{t("Copies every vault JSON file into .filmlogpro\\backups\\ — scans are never copied.")}</div>
-              </div>
-              <div className="control">
-                <select
-                  className="input"
-                  value={autoBackup}
-                  onChange={(e) => void setAutoBackup(e.target.value as "off" | "daily" | "weekly")}
-                  title={t("Automatic backup on app start, when the last one is older than the interval")}
-                >
-                  <option value="off">{t("Auto: off")}</option>
-                  <option value="daily">{t("Auto: daily")}</option>
-                  <option value="weekly">{t("Auto: weekly")}</option>
-                </select>
-                <button className="btn" onClick={() => setBackupsOpen(true)}>{t("Backups…")}</button>
-                <button className="btn primary" onClick={() => void backupNow()} disabled={busy === "backup"}>
-                  {busy === "backup" ? t("Backing up…") : t("Back up now")}
-                </button>
+                <button className="btn" onClick={() => void revealVault()}>{t("Reveal")}</button>
               </div>
             </div>
           </div>
 
-          <div className="panel" style={{ marginBottom: 14 }}>
+          <div className="panel" style={{ marginBottom: "var(--sp-4)" }}>
             <h2>{t("Appearance")}</h2>
             <div className="set-row">
               <div className="info">
@@ -326,7 +300,7 @@ export default function SettingsScreen() {
             <div className="set-row">
               <div className="info">
                 <h4>{t("Theme")}</h4>
-                <div className="desc">{t("The filmstrip stays dark in light mode — like a contact sheet on paper.")}</div>
+                <div className="desc">{t("Switch between dark and light. The accent color carries through both.")}</div>
               </div>
               <div className="control">
                 <div className="seg">
@@ -352,7 +326,33 @@ export default function SettingsScreen() {
         </div>
 
         <div>
-          <div className="panel" style={{ marginBottom: 14 }}>
+          <div className="panel" style={{ marginBottom: "var(--sp-4)" }}>
+            <h2>{t("Backup")}</h2>
+            <div className="set-row">
+              <div className="info">
+                <h4>{t("Automatic backups")}</h4>
+                <div className="desc">{t("Copies every vault JSON file into the .filmlogpro/backups folder — scans are never copied.")}</div>
+              </div>
+              <div className="control">
+                <select
+                  className="input"
+                  value={autoBackup}
+                  onChange={(e) => void setAutoBackup(e.target.value as "off" | "daily" | "weekly")}
+                  title={t("Automatic backup on app start, when the last one is older than the interval")}
+                >
+                  <option value="off">{t("Auto: off")}</option>
+                  <option value="daily">{t("Auto: daily")}</option>
+                  <option value="weekly">{t("Auto: weekly")}</option>
+                </select>
+                <button className="btn" onClick={() => setBackupsOpen(true)}>{t("Backups…")}</button>
+                <button className="btn primary" onClick={() => void backupNow()} disabled={busy === "backup"}>
+                  {busy === "backup" ? t("Backing up…") : t("Back up now")}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="panel" style={{ marginBottom: "var(--sp-4)" }}>
             <h2>{t("Data")}</h2>
             <div className="set-row">
               <div className="info">
@@ -361,7 +361,9 @@ export default function SettingsScreen() {
               </div>
               <div className="control">
                 <ExportJsonModalButton />
-                <button className="btn" onClick={() => void exportCsv()}>{t("Export CSV")}</button>
+                <button className="btn" onClick={() => void exportCsv()} disabled={busy === "csv"}>
+                  {busy === "csv" ? t("Exporting…") : t("Export CSV")}
+                </button>
                 <button className="btn" onClick={() => void importBundleNow()}>{t("Import…")}</button>
               </div>
             </div>

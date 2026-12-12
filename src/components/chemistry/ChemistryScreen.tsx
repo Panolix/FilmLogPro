@@ -53,7 +53,7 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
     <Modal title={t("Add chemistry")} onClose={onClose}>
       <div className="form-grid">
         <label className="form-field span-2">
-          <span>{t("Name (must match Dev log developer for auto-counting)")}</span>
+          <span>{t("Name (must match the developer in Sessions for auto-counting)")}</span>
           <input value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder={t("e.g. D-76 1+1")} />
         </label>
         <label className="form-field">
@@ -196,7 +196,7 @@ function EditChemistryModal({ item, onClose }: { item: ChemistryItem; onClose: (
     <Modal title={t("Edit chemistry")} onClose={onClose}>
       <div className="form-grid">
         <label className="form-field span-2">
-          <span>{t("Name (must match Dev log developer for auto-counting)")}</span>
+          <span>{t("Name (must match the developer in Sessions for auto-counting)")}</span>
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="form-field">
@@ -363,10 +363,17 @@ export default function ChemistryScreen({
 
       <div className="stat-row">
         {view !== "chemistry" && (
-          <div className="stat-card">
-            <div className="label">{t("Film rolls in stock")}</div>
-            <div className="value">{rollsInStock}</div>
-          </div>
+          <>
+            <div className="stat-card">
+              <div className="label">{t("Film rolls in stock")}</div>
+              <div className="value">{rollsInStock}</div>
+            </div>
+            <div className="stat-card">
+              <div className="label">{t("Reorder pending")}</div>
+              <div className="value">{reorderCount}</div>
+              <div className="note">{t("items on the shopping list")}</div>
+            </div>
+          </>
         )}
         {view !== "stock" && (
           <>
@@ -377,11 +384,6 @@ export default function ChemistryScreen({
             <div className="stat-card">
               <div className="label">{t("Near exhaustion")}</div>
               <div className="value">{watchCount}</div>
-            </div>
-            <div className="stat-card">
-              <div className="label">{t("Reorder pending")}</div>
-              <div className="value">{reorderCount}</div>
-              <div className="note">{t("items on the shopping list")}</div>
             </div>
           </>
         )}
@@ -449,7 +451,7 @@ export default function ChemistryScreen({
       <section>
         <div className="section-head">
           <h2>{t("Chemistry")}</h2>
-          <span className="more">{t("usage auto-counted from Dev log sessions (by name match)")}</span>
+          <span className="more">{t("usage auto-counted from Sessions (by name match)")}</span>
         </div>
         {chemistry.chemistry.length === 0 ? (
           <div className="panel empty-state">{t("No chemistry tracked yet.")}</div>
@@ -496,7 +498,7 @@ export default function ChemistryScreen({
       </section>
       )}
 
-      {view !== "stock" && (
+      {view !== "chemistry" && (
       <section>
         <div className="section-head"><h2>{t("Shopping list")}</h2></div>
         <div className="panel">

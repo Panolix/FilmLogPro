@@ -14,6 +14,7 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
   const t = useT();
   const reloadData = useStore((s) => s.reloadData);
   const [items, setItems] = useState<TrashEntry[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
   const refresh = async () => {
     try {
@@ -29,6 +30,7 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
   }, []);
 
   const restore = async (entry: TrashEntry) => {
+    setBusy(`restore:${entry.name}`);
     try {
       await repo.restoreFromTrash(entry.name);
       await reloadData();
@@ -36,6 +38,8 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
       onChanged?.();
     } catch (error) {
       notify(`${t("Restore failed")}: ${error}`, "danger");
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -45,12 +49,15 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
       { confirmLabel: t("Delete forever"), danger: true }
     );
     if (!ok) return;
+    setBusy(`delete:${entry.name}`);
     try {
       await repo.deletePermanent(entry.name);
       await refresh();
       onChanged?.();
     } catch (error) {
       notify(`${t("Delete failed")}: ${error}`, "danger");
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -61,6 +68,7 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
       { confirmLabel: t("Delete all"), danger: true }
     );
     if (!ok) return;
+    setBusy("empty");
     try {
       const count = await repo.emptyTrash();
       await refresh();
@@ -68,14 +76,18 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
       notify(`${t("Deleted")} ${count} ${count === 1 ? t("item") : t("items")}.`, "success");
     } catch (error) {
       notify(`${t("Empty Trash failed")}: ${error}`, "danger");
+    } finally {
+      setBusy(null);
     }
   };
 
   return (
     <Modal title={t("Trash")} onClose={onClose}>
       {items !== null && items.length > 0 && (
-        <div className="modal-foot" style={{ marginTop: 0, marginBottom: 12, justifyContent: "flex-start" }}>
-          <button className="btn" onClick={() => void emptyAll()}>{t("Delete all")} ({items.length})</button>
+        <div className="modal-foot" style={{ marginTop: 0, marginBottom: "var(--sp-3)", justifyContent: "flex-start" }}>
+          <button className="btn" onClick={() => void emptyAll()} disabled={busy !== null}>
+            {busy === "empty" ? `${t("Working…")}` : `${t("Delete all")} (${items.length})`}
+          </button>
         </div>
       )}
       {items === null ? (
@@ -93,9 +105,13 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
                 </div>
               </div>
               {item.origin && (
-                <button className="btn" onClick={() => void restore(item)}>{t("Restore")}</button>
+                <button className="btn" onClick={() => void restore(item)} disabled={busy !== null}>
+                  {busy === `restore:${item.name}` ? t("Working…") : t("Restore")}
+                </button>
               )}
-              <button className="btn ghost" onClick={() => void removeForever(item)}>{t("Delete forever")}</button>
+              <button className="btn ghost" onClick={() => void removeForever(item)} disabled={busy !== null}>
+                {busy === `delete:${item.name}` ? t("Working…") : t("Delete forever")}
+              </button>
             </div>
           ))}
         </div>

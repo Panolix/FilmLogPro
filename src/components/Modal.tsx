@@ -77,9 +77,17 @@ export default function Modal({ title, onClose, children }: ModalProps) {
       >
         <div className="modal-head">
           <h3>{title}</h3>
-          <button className="btn ghost modal-close" onClick={onClose} aria-label={t("Close")}>
-            Esc
-          </button>
+          <div className="modal-head-actions">
+            <kbd className="modal-esc" aria-hidden="true">Esc</kbd>
+            <button
+              className="btn ghost icon modal-close"
+              onClick={onClose}
+              aria-label={t("Close")}
+              title={t("Close")}
+            >
+              ×
+            </button>
+          </div>
         </div>
         {children}
       </div>

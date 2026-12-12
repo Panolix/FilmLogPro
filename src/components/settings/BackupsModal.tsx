@@ -20,6 +20,7 @@ function formatDate(ms: number): string {
 export default function BackupsModal({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [items, setItems] = useState<BackupEntry[] | null>(null);
+  const [restoring, setRestoring] = useState<string | null>(null);
 
   const refresh = async () => {
     try {
@@ -40,6 +41,7 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
       { confirmLabel: t("Restore"), danger: true }
     );
     if (!ok) return;
+    setRestoring(entry.name);
     try {
       const count = await repo.restoreBackup(entry.name);
       await useStore.getState().reloadData();
@@ -48,6 +50,8 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
       onClose();
     } catch (error) {
       notify(`${t("Restore failed")}: ${error}`, "danger");
+    } finally {
+      setRestoring(null);
     }
   };
 
@@ -67,7 +71,13 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
                 <div className="title">{formatDate(entry.created_ms)}</div>
                 <div className="sub">{entry.files} {t("JSON files")} · {entry.name}</div>
               </div>
-              <button className="btn" onClick={() => void restore(entry)}>{t("Restore")}</button>
+              <button
+                className="btn"
+                onClick={() => void restore(entry)}
+                disabled={restoring !== null}
+              >
+                {restoring === entry.name ? t("Working…") : t("Restore")}
+              </button>
             </div>
           ))}
         </div>

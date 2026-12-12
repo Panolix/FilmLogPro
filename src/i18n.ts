@@ -465,6 +465,14 @@ const de: Record<string, string> = {
   "Mark scanned": "Als gescannt markieren",
   "gear": "Ausrüstung",
   "session": "Sitzung",
+  "sessions": "Sitzungen",
+  "gear item": "Ausrüstungsgegenstand",
+  "gear items": "Ausrüstungsgegenstände",
+  "Automatic backups": "Automatische Backups",
+  "Copies every vault JSON file into the .filmlogpro/backups folder — scans are never copied.": "Kopiert jede Vault-JSON-Datei in den Ordner .filmlogpro/backups — Scans werden nie kopiert.",
+  "Name (must match the developer in Sessions for auto-counting)": "Name (muss dem Entwickler in Sitzungen entsprechen, für die automatische Zählung)",
+  "usage auto-counted from Sessions (by name match)": "Nutzung wird automatisch aus den Sitzungen gezählt (Namensabgleich)",
+  "Switch between dark and light. The accent color carries through both.": "Wechsle zwischen Dunkel und Hell. Die Akzentfarbe bleibt in beiden Modi erhalten.",
 // DEEPL-BLOCK-END
 };
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { BW_DEVELOPERS, stockById } from "../../stocks";
-import { useT, pluralText } from "../../i18n";
+import { useT } from "../../i18n";
 import { verdictText } from "../../statusLabels";
 import { onActivate } from "../../utils/a11y";
 import { buildCalibration, formatDelta, formatTime, isTimeAdjusted } from "../../utils/calibration";
@@ -318,7 +318,7 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
   );
 }
 
-export default function DevLogScreen({ embedded = false }: { embedded?: boolean }) {
+export default function DevLogScreen() {
   const t = useT();
   const sessions = useStore((s) => s.sessions);
   const rolls = useStore((s) => s.rolls);
@@ -347,23 +347,9 @@ export default function DevLogScreen({ embedded = false }: { embedded?: boolean 
 
   return (
     <>
-      {embedded ? (
-        <div className="darkroom-section-actions">
-          <button className="btn primary" onClick={() => setShowNew(true)}>{t("+ New session")}</button>
-        </div>
-      ) : (
-        <div className="topbar">
-          <div>
-            <h1>{t("Dev log")}</h1>
-            <div className="sub">
-              {sessions?.length ?? 0} {pluralText(sessions?.length ?? 0, "Dev session", "Dev sessions")} · {selfRolls} {pluralText(selfRolls, "self-developed roll", "self-developed rolls")} · {labRolls} {t("at the lab")}
-            </div>
-          </div>
-          <div className="actions">
-            <button className="btn primary" onClick={() => setShowNew(true)}>{t("+ New session")}</button>
-          </div>
-        </div>
-      )}
+      <div className="darkroom-section-actions">
+        <button className="btn primary" onClick={() => setShowNew(true)}>{t("+ New session")}</button>
+      </div>
 
       <div className="stat-row">
         <div className="stat-card">

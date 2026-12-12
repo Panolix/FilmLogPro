@@ -9,13 +9,14 @@ import {
   IconStats,
 } from "./icons";
 import { useStore } from "../store";
-import { useT } from "../i18n";
+import { pluralText, useT } from "../i18n";
 
 interface NavItem {
   id: Screen;
   label: string;
   icon: ReactElement;
   count?: number;
+  countLabel?: string;
 }
 
 export default function Sidebar() {
@@ -28,17 +29,41 @@ export default function Sidebar() {
   const rolls = useStore((s) => s.rolls);
   const sessions = useStore((s) => s.sessions);
 
+  const rollCount = rolls?.length;
   const gearCount = gear ? gear.cameras.length + gear.lenses.length : undefined;
+  const sessionCount = sessions?.length;
 
   const main: NavItem[] = [
     { id: "dashboard", label: t("Dashboard"), icon: <IconDashboard /> },
-    { id: "rolls", label: t("Rolls"), icon: <IconRolls />, count: rolls?.length },
-    { id: "gear", label: t("Gear"), icon: <IconGear />, count: gearCount },
+    {
+      id: "rolls",
+      label: t("Rolls"),
+      icon: <IconRolls />,
+      count: rollCount,
+      countLabel:
+        rollCount != null ? `${rollCount} ${pluralText(rollCount, "roll", "rolls")}` : undefined,
+    },
+    {
+      id: "darkroom",
+      label: t("Darkroom"),
+      icon: <IconDevLog />,
+      count: sessionCount,
+      countLabel:
+        sessionCount != null
+          ? `${sessionCount} ${pluralText(sessionCount, "session", "sessions")}`
+          : undefined,
+    },
+    {
+      id: "gear",
+      label: t("Gear"),
+      icon: <IconGear />,
+      count: gearCount,
+      countLabel:
+        gearCount != null
+          ? `${gearCount} ${pluralText(gearCount, "gear item", "gear items")}`
+          : undefined,
+    },
     { id: "stats", label: t("Stats"), icon: <IconStats /> },
-  ];
-
-  const workflow: NavItem[] = [
-    { id: "darkroom", label: t("Darkroom"), icon: <IconDevLog />, count: sessions?.length },
   ];
 
   const renderItems = (items: NavItem[]) =>
@@ -46,6 +71,9 @@ export default function Sidebar() {
       <button
         key={item.id}
         className={`nav-link${screen === item.id ? " active" : ""}`}
+        aria-current={screen === item.id ? "page" : undefined}
+        title={item.countLabel}
+        aria-label={item.countLabel ? `${item.label} — ${item.countLabel}` : undefined}
         onClick={() => {
           if (item.id === "rolls") closeRoll();
           setScreen(item.id);
@@ -53,7 +81,11 @@ export default function Sidebar() {
       >
         {item.icon}
         <span>{item.label}</span>
-        {item.count != null && <span className="nav-count">{item.count}</span>}
+        {item.count != null && (
+          <span className="nav-count" aria-hidden="true">
+            {item.count}
+          </span>
+        )}
       </button>
     ));
 
@@ -71,11 +103,9 @@ export default function Sidebar() {
       <nav>
         {renderItems(main)}
         <div className="nav-sep" />
-        <div className="nav-label">{t("Workflow")}</div>
-        {renderItems(workflow)}
-        <div className="nav-sep" />
         <button
           className={`nav-link${screen === "settings" ? " active" : ""}`}
+          aria-current={screen === "settings" ? "page" : undefined}
           onClick={() => setScreen("settings")}
         >
           <IconSettings />
