@@ -3,8 +3,7 @@ export type Screen =
   | "rolls"
   | "gear"
   | "stats"
-  | "devlog"
-  | "chemistry"
+  | "darkroom"
   | "settings";
 
 export type RollStatus = "loaded" | "shot" | "developed" | "scanned" | "archived";
@@ -20,7 +19,6 @@ export interface Camera {
   serial?: string;
   condition: string;
   notes?: string;
-  loadedRollId?: string | null;
 }
 
 export interface Lens {
@@ -71,12 +69,6 @@ export interface FrameExposure {
   ei?: number;
 }
 
-export interface FrameGeometry {
-  rotate: 0 | 90 | 180 | 270;
-  flipH?: boolean;
-  crop?: { x: number; y: number; w: number; h: number };
-}
-
 export interface Frame {
   index: number;
   fileName?: string;
@@ -85,7 +77,6 @@ export interface Frame {
   tags: string[];
   note?: string;
   exposure?: FrameExposure;
-  geometry?: FrameGeometry;
 }
 
 export interface RollDevInfo {

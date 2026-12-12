@@ -1,43 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 
-const THUMB_CACHE_LIMIT = 400;
-
-const thumbCache = new Map<string, string>();
-
-export interface ThumbGeometry {
-  rotate?: number;
-  flipH?: boolean;
-  crop?: { x: number; y: number; w: number; h: number };
-}
-
-async function loadThumbnail(
-  path: string,
-  maxSide: number,
-  geo?: ThumbGeometry
-): Promise<string> {
-  const rotate = geo?.rotate ?? 0;
-  const flipH = geo?.flipH ?? false;
-  const crop = geo?.crop ?? null;
-  const key = `${path}|${maxSide}|${rotate}|${flipH}|${crop ? JSON.stringify(crop) : ""}`;
-  const hit = thumbCache.get(key);
-  if (hit) {
-    thumbCache.delete(key);
-    thumbCache.set(key, hit);
-    return hit;
-  }
-  const data = await invoke<string>("frame_thumbnail", { path, maxSide, rotate, flipH, crop });
-  thumbCache.set(key, data);
-  while (thumbCache.size > THUMB_CACHE_LIMIT) {
-    const oldest = thumbCache.keys().next().value;
-    if (oldest === undefined) break;
-    thumbCache.delete(oldest);
-  }
-  return data;
-}
-
 type PendingWrite = {
   snapshot: unknown;
   timer: ReturnType<typeof setTimeout> | null;
+  inFlight: boolean;
   listeners: { resolve: () => void; reject: (error: unknown) => void }[];
 };
 
@@ -66,6 +32,7 @@ export function clearFailedWrites(): void {
 }
 
 function settle(relPath: string, entry: PendingWrite, error?: unknown): void {
+  entry.inFlight = false;
   const listeners = entry.listeners;
   entry.listeners = [];
   if (pendingWrites.get(relPath) === entry) {
@@ -105,18 +72,24 @@ export function writeJsonQueued(relPath: string, value: unknown, coalesceMs = 20
   failedWrites.delete(relPath);
   let entry = pendingWrites.get(relPath);
   if (!entry) {
-    entry = { snapshot: value, timer: null, listeners: [] };
+    entry = { snapshot: value, timer: null, inFlight: false, listeners: [] };
     pendingWrites.set(relPath, entry);
   } else {
     entry.snapshot = value;
-    if (entry.timer !== null) clearTimeout(entry.timer);
+    if (entry.timer !== null) {
+      clearTimeout(entry.timer);
+      entry.timer = null;
+    }
   }
   const target = entry;
   return new Promise<void>((resolve, reject) => {
     target.listeners.push({ resolve, reject });
+    // A drain is already running; it will observe the new snapshot and loop.
+    if (target.inFlight) return;
     target.timer = setTimeout(() => {
       target.timer = null;
       if (pendingWrites.get(relPath) === target) {
+        target.inFlight = true;
         void drain(relPath, target);
       }
     }, coalesceMs);
@@ -133,6 +106,9 @@ export async function flushQueuedWrites(relPath?: string): Promise<void> {
   if (entry.timer !== null) {
     clearTimeout(entry.timer);
     entry.timer = null;
+  }
+  if (!entry.inFlight) {
+    entry.inFlight = true;
     void drain(relPath, entry);
   }
   await new Promise<void>((resolve, reject) => {
@@ -148,7 +124,6 @@ export const repo = {
   trashFile: (relPath: string) => invoke<void>("trash_file", { relPath }),
   quarantineFile: (relPath: string) => invoke<string>("quarantine_file", { relPath }),
   backupVault: () => invoke<string>("backup_vault"),
-  listScanFiles: (path: string) => invoke<string[]>("list_scan_files", { path }),
   saveTextFile: (path: string, contents: string) =>
     invoke<void>("save_text_file", { path, contents }),
   exportBundle: (path: string) => invoke<void>("export_bundle", { path }),
@@ -159,25 +134,8 @@ export const repo = {
   listBackups: () =>
     invoke<{ name: string; created_ms: number; files: number }[]>("list_backups"),
   restoreBackup: (name: string) => invoke<number>("restore_backup", { name }),
-  saveBase64File: (path: string, data: string) =>
-    invoke<void>("save_base64_file", { path, data }),
-  copyScansToVault: (sourceDir: string, fileNames: string[], subFolder: string) =>
-    invoke<string>("copy_scans_to_vault", { sourceDir, fileNames, subFolder }),
   writeXmpSidecars: (files: { path: string; contents: string }[]) =>
     invoke<number>("write_xmp_sidecars", { files }),
-  frameThumbnail: loadThumbnail,
-  bakeCorrected: (
-    sourcePath: string,
-    destPath: string,
-    geo?: ThumbGeometry
-  ) =>
-    invoke<void>("bake_corrected", {
-      sourcePath,
-      destPath,
-      rotate: geo?.rotate ?? 0,
-      flipH: geo?.flipH ?? false,
-      crop: geo?.crop ?? null,
-    }),
   importBundle: (path: string) => invoke<number>("import_bundle", { path }),
 };
 

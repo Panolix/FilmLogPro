@@ -6,6 +6,7 @@ import { useT, pluralText } from "../../i18n";
 import { verdictText } from "../../statusLabels";
 import { onActivate } from "../../utils/a11y";
 import { buildCalibration, formatDelta, formatTime, isTimeAdjusted } from "../../utils/calibration";
+import { confirmAction, notify } from "../../feedback";
 import type { DevSession } from "../../types";
 
 const VERDICTS = ["spot-on", "dense", "thin", "lab-ok"] as const;
@@ -66,7 +67,7 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed to save session")}: ${error}`);
+      notify(`${t("Failed to save session")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -225,7 +226,7 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
       });
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed to save session")}: ${error}`);
+      notify(`${t("Failed to save session")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -317,7 +318,7 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
   );
 }
 
-export default function DevLogScreen() {
+export default function DevLogScreen({ embedded = false }: { embedded?: boolean }) {
   const t = useT();
   const sessions = useStore((s) => s.sessions);
   const rolls = useStore((s) => s.rolls);
@@ -346,17 +347,23 @@ export default function DevLogScreen() {
 
   return (
     <>
-      <div className="topbar">
-        <div>
-          <h1>{t("Dev log")}</h1>
-          <div className="sub">
-            {sessions?.length ?? 0} {pluralText(sessions?.length ?? 0, "Dev session", "Dev sessions")} · {selfRolls} {pluralText(selfRolls, "self-developed roll", "self-developed rolls")} · {labRolls} {t("at the lab")}
-          </div>
-        </div>
-        <div className="actions">
+      {embedded ? (
+        <div className="darkroom-section-actions">
           <button className="btn primary" onClick={() => setShowNew(true)}>{t("+ New session")}</button>
         </div>
-      </div>
+      ) : (
+        <div className="topbar">
+          <div>
+            <h1>{t("Dev log")}</h1>
+            <div className="sub">
+              {sessions?.length ?? 0} {pluralText(sessions?.length ?? 0, "Dev session", "Dev sessions")} · {selfRolls} {pluralText(selfRolls, "self-developed roll", "self-developed rolls")} · {labRolls} {t("at the lab")}
+            </div>
+          </div>
+          <div className="actions">
+            <button className="btn primary" onClick={() => setShowNew(true)}>{t("+ New session")}</button>
+          </div>
+        </div>
+      )}
 
       <div className="stat-row">
         <div className="stat-card">
@@ -438,8 +445,12 @@ export default function DevLogScreen() {
                 <button className="btn" onClick={() => setEditing(session)}>{t("Edit")}</button>
                 <button
                   className="btn ghost"
-                  onClick={() => {
-                    if (window.confirm(t("Move this session to Trash?"))) void deleteSession(session.id);
+                  onClick={async () => {
+                    const ok = await confirmAction(t("Move this session to Trash?"), {
+                      confirmLabel: t("Move to Trash"),
+                      danger: true,
+                    });
+                    if (ok) await deleteSession(session.id);
                   }}
                 >
                   {t("Delete")}

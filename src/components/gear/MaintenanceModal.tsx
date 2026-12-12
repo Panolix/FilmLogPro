@@ -3,6 +3,7 @@ import Modal from "../Modal";
 import { useT } from "../../i18n";
 import { useStore } from "../../store";
 import { maintenanceKindText } from "../../statusLabels";
+import { notify } from "../../feedback";
 import type { MaintenanceKind } from "../../types";
 
 const KINDS: MaintenanceKind[] = ["cla", "light-seals", "shutter-test", "battery", "repair", "other"];
@@ -34,7 +35,7 @@ export default function MaintenanceModal({ onClose }: MaintenanceModalProps) {
       await addMaintenance({ gearId, kind, date, details: details.trim() });
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed to save")}: ${error}`);
+      notify(`${t("Failed to save")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }

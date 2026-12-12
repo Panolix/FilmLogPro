@@ -3,6 +3,7 @@ import Modal from "../Modal";
 import { repo } from "../../repo";
 import { useStore } from "../../store";
 import { useT } from "../../i18n";
+import { confirmAction, notify } from "../../feedback";
 
 interface BackupEntry {
   name: string;
@@ -24,7 +25,7 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
     try {
       setItems(await repo.listBackups());
     } catch (error) {
-      window.alert(`${t("Failed to list backups")}: ${error}`);
+      notify(`${t("Failed to list backups")}: ${error}`, "danger");
       setItems([]);
     }
   };
@@ -34,21 +35,19 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
   }, []);
 
   const restore = async (entry: BackupEntry) => {
-    if (
-      !window.confirm(
-        `${t("Restore")} ${formatDate(entry.created_ms)}?\n\n${entry.files} ${t("JSON files from this backup will be copied back over your current vault data (files not in the backup are kept). Scans are unaffected.")}`
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmAction(
+      `${t("Restore")} ${formatDate(entry.created_ms)}?\n\n${entry.files} ${t("JSON files from this backup will be copied back over your current vault data (files not in the backup are kept). Scans are unaffected.")}`,
+      { confirmLabel: t("Restore"), danger: true }
+    );
+    if (!ok) return;
     try {
       const count = await repo.restoreBackup(entry.name);
       await useStore.getState().reloadData();
       await refresh();
-      window.alert(`${t("Restored")} ${count} ${count === 1 ? t("file") : t("files")}.`);
+      notify(`${t("Restored")} ${count} ${count === 1 ? t("file") : t("files")}.`, "success");
       onClose();
     } catch (error) {
-      window.alert(`${t("Restore failed")}: ${error}`);
+      notify(`${t("Restore failed")}: ${error}`, "danger");
     }
   };
 

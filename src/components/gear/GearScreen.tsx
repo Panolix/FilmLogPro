@@ -4,6 +4,7 @@ import MaintenanceModal from "./MaintenanceModal";
 import { useT } from "../../i18n";
 import { useStore } from "../../store";
 import { conditionText, maintenanceKindText } from "../../statusLabels";
+import { confirmAction } from "../../feedback";
 import type { Camera, Lens } from "../../types";
 
 type ModalState =
@@ -86,10 +87,12 @@ export default function GearScreen() {
                   <button className="btn" onClick={() => setModal({ kind: "camera-edit", camera })}>{t("Edit")}</button>
                   <button
                     className="btn ghost"
-                    onClick={() => {
-                      if (window.confirm(`${t("Delete")} ${camera.name}? ${t("Maintenance entries for it are removed too.")}`)) {
-                        void deleteCamera(camera.id);
-                      }
+                    onClick={async () => {
+                      const ok = await confirmAction(
+                        `${t("Delete")} ${camera.name}? ${t("Maintenance entries for it are removed too.")}`,
+                        { confirmLabel: t("Delete"), danger: true }
+                      );
+                      if (ok) await deleteCamera(camera.id);
                     }}
                   >
                     {t("Delete")}
@@ -125,8 +128,12 @@ export default function GearScreen() {
                       <button className="btn" onClick={() => setModal({ kind: "lens-edit", lens })}>{t("Edit")}</button>
                       <button
                         className="btn ghost"
-                        onClick={() => {
-                          if (window.confirm(`${t("Delete")} ${lens.designation}?`)) void deleteLens(lens.id);
+                        onClick={async () => {
+                          const ok = await confirmAction(`${t("Delete")} ${lens.designation}?`, {
+                            confirmLabel: t("Delete"),
+                            danger: true,
+                          });
+                          if (ok) await deleteLens(lens.id);
                         }}
                       >
                         {t("Delete")}

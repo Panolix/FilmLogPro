@@ -58,8 +58,9 @@ export function isTimeAdjusted(row: CalibrationRow): boolean {
 
 export function formatTime(seconds: number | null): string {
   if (seconds == null) return "—";
-  const minutes = Math.floor(seconds / 60);
-  const rest = Math.round(seconds % 60);
+  const total = Math.round(seconds);
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
   return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 

@@ -11,6 +11,7 @@ import { useT } from "../../i18n";
 import { repo } from "../../repo";
 import { stockLabel } from "../../stocks";
 import { onActivate } from "../../utils/a11y";
+import { confirmAction, notify } from "../../feedback";
 
 function SegButton({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
   return (
@@ -40,7 +41,7 @@ function VaultSwitchModal({ onClose }: { onClose: () => void }) {
       await switchVault(path);
       onClose();
     } catch (error) {
-      window.alert(`${t("Switching vault failed")}: ${error}`);
+      notify(`${t("Switching vault failed")}: ${error}`, "danger");
     } finally {
       setBusy(false);
     }
@@ -104,10 +105,10 @@ function ExportJsonModal({ onClose }: { onClose: () => void }) {
     setSaving(true);
     try {
       await repo.exportBundle(path as string);
-      window.alert(`${t("Exported to")} ${path}`);
+      notify(`${t("Exported to")} ${path}`, "success");
       onClose();
     } catch (error) {
-      window.alert(`${t("Export failed")}: ${error}`);
+      notify(`${t("Export failed")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -141,12 +142,8 @@ export default function SettingsScreen() {
   const setAccent = useStore((s) => s.setAccent);
   const theme = useStore((s) => s.theme);
   const setTheme = useStore((s) => s.setTheme);
-  const density = useStore((s) => s.density);
-  const setDensity = useStore((s) => s.setDensity);
   const autoBackup = useStore((s) => s.autoBackup);
   const setAutoBackup = useStore((s) => s.setAutoBackup);
-  const importMode = useStore((s) => s.importMode);
-  const setImportMode = useStore((s) => s.setImportMode);
   const lang = useStore((s) => s.lang);
   const setLang = useStore((s) => s.setLang);
   const backupVault = useStore((s) => s.backupVault);
@@ -169,9 +166,9 @@ export default function SettingsScreen() {
     setBusy("backup");
     try {
       const path = await backupVault();
-      window.alert(`${t("Backup written to")}:\n${path}`);
+      notify(`${t("Backup written to")}:\n${path}`, "success");
     } catch (error) {
-      window.alert(`${t("Backup failed")}: ${error}`);
+      notify(`${t("Backup failed")}: ${error}`, "danger");
     } finally {
       setBusy(null);
     }
@@ -181,7 +178,7 @@ export default function SettingsScreen() {
     try {
       if (vaultInfo?.path) await revealItemInDir(vaultInfo.path);
     } catch (error) {
-      window.alert(`${t("Could not reveal folder")}: ${error}`);
+      notify(`${t("Could not reveal folder")}: ${error}`, "danger");
     }
   };
 
@@ -191,20 +188,26 @@ export default function SettingsScreen() {
       filters: [{ name: "JSON", extensions: ["json"] }],
     });
     if (!path) return;
-    if (
-      !window.confirm(
-        t("Restore this bundle? ALL current rolls, dev sessions, gear and chemistry in this vault will be REPLACED by the bundle contents. An automatic backup of the current state is taken first.")
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmAction(
+      t("Restore this bundle? ALL current rolls, dev sessions, gear and chemistry in this vault will be REPLACED by the bundle contents. An automatic backup of the current state is taken first."),
+      { confirmLabel: t("Import…"), danger: true }
+    );
+    if (!ok) return;
     try {
       const count = await repo.importBundle(path as string);
       await reloadData();
-      window.alert(`${t("Bundle restored")} — ${count}.`);
+      notify(`${t("Bundle restored")} — ${count}.`, "success");
     } catch (error) {
-      window.alert(`${t("Import failed")}: ${error}`);
+      notify(`${t("Import failed")}: ${error}`, "danger");
     }
+  };
+
+  const csvCell = (value: string, index: number): string => {
+    // Spreadsheet apps still evaluate formulas inside quoted cells. Prefix
+    // user-authored text that could be interpreted as a formula.
+    const numeric = index === 0 || index === 2 || index === 3 || index === 9 || index === 10;
+    const cell = !numeric && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return `"${cell.replace(/"/g, '""')}"`;
   };
 
   const exportCsv = async () => {
@@ -230,7 +233,7 @@ export default function SettingsScreen() {
         r.archive?.page ?? "",
         r.location ?? "",
       ];
-      return cells.map((c) => `"${c.replace(/"/g, '""')}"`).join(",");
+      return cells.map(csvCell).join(",");
     });
     const csv = [header, ...lines].join("\n");
     const path = await save({
@@ -240,9 +243,9 @@ export default function SettingsScreen() {
     if (!path) return;
     try {
       await invoke("save_text_file", { path, contents: csv });
-      window.alert(`${t("CSV exported to")}:\n${path}`);
+      notify(`${t("CSV exported to")}:\n${path}`, "success");
     } catch (error) {
-      window.alert(`${t("Export failed")}: ${error}`);
+      notify(`${t("Export failed")}: ${error}`, "danger");
     }
   };
 
@@ -335,18 +338,6 @@ export default function SettingsScreen() {
             </div>
             <div className="set-row">
               <div className="info">
-                <h4>{t("Density")}</h4>
-                <div className="desc">{t("Compact tightens paddings to show more per screen.")}</div>
-              </div>
-              <div className="control">
-                <div className="seg">
-                  <SegButton on={density === "comfortable"} label={t("Comfortable")} onClick={() => void setDensity("comfortable")} />
-                  <SegButton on={density === "compact"} label={t("Compact")} onClick={() => void setDensity("compact")} />
-                </div>
-              </div>
-            </div>
-            <div className="set-row">
-              <div className="info">
                 <h4>{t("Language")}</h4>
                 <div className="desc">{t("Interface language — translations are embedded, nothing is fetched.")}</div>
               </div>
@@ -354,46 +345,6 @@ export default function SettingsScreen() {
                 <div className="seg">
                   <SegButton on={lang === "en"} label="English" onClick={() => void setLang("en")} />
                   <SegButton on={lang === "de"} label="Deutsch" onClick={() => void setLang("de")} />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="panel">
-            <h2>{t("Scan import")}</h2>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("Import mode")}</h4>
-                <div className="desc">{t("How scans on disk relate to your vault.")}</div>
-              </div>
-              <div className="control radio-col" style={{ minWidth: 260 }}>
-                <div
-                  className={`radio${importMode === "reference" ? " on" : ""}`}
-                  onClick={() => void setImportMode("reference")}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={importMode === "reference"}
-                  onKeyDown={onActivate(() => void setImportMode("reference"))}
-                >
-                  <i />
-                  <div>
-                    <div className="t">{t("Reference in place")}</div>
-                    <div className="d">{t("Link to your existing scan folders — nothing is copied or moved. Light vault.")}</div>
-                  </div>
-                </div>
-                <div
-                  className={`radio${importMode === "copy" ? " on" : ""}`}
-                  onClick={() => void setImportMode("copy")}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={importMode === "copy"}
-                  onKeyDown={onActivate(() => void setImportMode("copy"))}
-                >
-                  <i />
-                  <div>
-                    <div className="t">{t("Copy into vault")}</div>
-                    <div className="d">{t("Duplicates scans into Vault\\Scans\\roll-XXX\\ on import — self-contained vault, larger backups.")}</div>
-                  </div>
                 </div>
               </div>
             </div>

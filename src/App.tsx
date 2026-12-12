@@ -11,14 +11,16 @@ import Dashboard from "./components/screens/Dashboard";
 import GearScreen from "./components/gear/GearScreen";
 import RollsScreen from "./components/rolls/RollsScreen";
 import RollDetailScreen from "./components/rolls/RollDetailScreen";
-import DevLogScreen from "./components/devlog/DevLogScreen";
-import ChemistryScreen from "./components/chemistry/ChemistryScreen";
+import DarkroomScreen from "./components/darkroom/DarkroomScreen";
 import StatsScreen from "./components/stats/StatsScreen";
 import SettingsScreen from "./components/settings/SettingsScreen";
 import Welcome from "./components/Welcome";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { ConfirmHost, Toaster } from "./components/Feedback";
 
 export default function App() {
   const t = useT();
+  const ready = useStore((s) => s.ready);
   const vaultPath = useStore((s) => s.vaultPath);
   const screen = useStore((s) => s.screen);
   const rolls = useStore((s) => s.rolls);
@@ -90,6 +92,17 @@ export default function App() {
     return () => window.removeEventListener("keydown", handler);
   }, [setPaletteOpen]);
 
+  if (!ready) {
+    return (
+      <main className="boot-screen" aria-busy="true">
+        <div className="logo-mark boot-logo">
+          <span />
+        </div>
+        <p>{t("Starting…")}</p>
+      </main>
+    );
+  }
+
   if (!vaultPath) {
     return <Welcome />;
   }
@@ -122,16 +135,19 @@ export default function App() {
             </button>
           </div>
         )}
-        {screen === "dashboard" && <Dashboard />}
-        {screen === "rolls" &&
-          (selectedRoll ? <RollDetailScreen roll={selectedRoll} /> : <RollsScreen />)}
-        {screen === "gear" && <GearScreen />}
-        {screen === "stats" && <StatsScreen />}
-        {screen === "devlog" && <DevLogScreen />}
-        {screen === "chemistry" && <ChemistryScreen />}
-        {screen === "settings" && <SettingsScreen />}
+        <ErrorBoundary key={`${screen}:${selectedRollId ?? ""}`}>
+          {screen === "dashboard" && <Dashboard />}
+          {screen === "rolls" &&
+            (selectedRoll ? <RollDetailScreen roll={selectedRoll} /> : <RollsScreen />)}
+          {screen === "gear" && <GearScreen />}
+          {screen === "stats" && <StatsScreen />}
+          {screen === "darkroom" && <DarkroomScreen />}
+          {screen === "settings" && <SettingsScreen />}
+        </ErrorBoundary>
       </main>
       {paletteOpen && <CommandPalette />}
+      <Toaster />
+      <ConfirmHost />
     </>
   );
 }

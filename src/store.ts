@@ -3,7 +3,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { load } from "@tauri-apps/plugin-store";
 import { repo, newId, flushQueuedWrites, writeJsonQueued, retryFailedWrites, setWriteErrorHandler, clearFailedWrites } from "./repo";
-import { mergeFrames } from "./utils/frames";
 import { tGlobal } from "./i18n";
 import { stockLabel } from "./stocks";
 import type {
@@ -27,8 +26,12 @@ const GEAR_FILE = "gear.json";
 const CHEMISTRY_FILE = "chemistry.json";
 
 type ThemeSetting = "dark" | "light" | "system";
-type DensitySetting = "comfortable" | "compact";
 type AutoBackupSetting = "off" | "daily" | "weekly";
+
+function isCorruptJsonError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("Invalid JSON");
+}
 
 const mql = window.matchMedia("(prefers-color-scheme: light)");
 let mqlBound = false;
@@ -60,7 +63,8 @@ async function loadVaultData(): Promise<{
   const readSeed = async <T>(rel: string, fallback: T): Promise<T> => {
     try {
       return await repo.readJson<T>(rel);
-    } catch {
+    } catch (error) {
+      if (!isCorruptJsonError(error)) throw error;
       await quarantineFile(rel, issues);
       await repo.writeJson(rel, fallback).catch(() => undefined);
       return fallback;
@@ -87,13 +91,12 @@ interface AppState {
   chemistry: ChemistryData | null;
   screen: Screen;
   selectedRollId: string | null;
+  focusFrame: { rollId: string; index: number } | null;
   accent: string;
   theme: ThemeSetting;
-  density: DensitySetting;
   lang: "en" | "de";
   autoBackup: AutoBackupSetting;
   vaultRecents: string[];
-  importMode: "reference" | "copy";
   paletteOpen: boolean;
   loadIssues: string[];
   openError: string | null;
@@ -102,15 +105,15 @@ interface AppState {
   retryWrites: () => Promise<void>;
   setScreen: (screen: Screen) => void;
   openRoll: (id: string) => void;
+  openFrame: (rollId: string, index: number) => void;
+  clearFocusFrame: () => void;
   closeRoll: () => void;
   setPaletteOpen: (open: boolean) => void;
   setAccent: (color: string, persist?: boolean) => Promise<void>;
   setTheme: (theme: ThemeSetting) => Promise<void>;
-  setDensity: (density: DensitySetting) => Promise<void>;
   setLang: (lang: "en" | "de") => Promise<void>;
   setAutoBackup: (value: AutoBackupSetting) => Promise<void>;
   switchVault: (path: string) => Promise<void>;
-  setImportMode: (mode: "reference" | "copy") => Promise<void>;
   reloadData: () => Promise<void>;
   bootstrap: () => Promise<void>;
   pickVault: () => Promise<void>;
@@ -137,7 +140,6 @@ interface AppState {
   deleteRoll: (id: string) => Promise<void>;
   markShot: (id: string) => Promise<void>;
   setDeveloped: (id: string, dev: RollDevInfo, lab?: { labName: string; cost?: number }) => Promise<void>;
-  importScans: (id: string, folder: string, fileNames: string[]) => Promise<void>;
   updateFrame: (rollId: string, index: number, patch: {
     rating?: number;
     keeper?: boolean;
@@ -202,7 +204,8 @@ async function loadJsonList<T>(
       const relPath = `${dir}/${n}`;
       try {
         return await repo.readJson<T>(relPath);
-      } catch {
+      } catch (error) {
+        if (!isCorruptJsonError(error)) throw error;
         await quarantineFile(relPath, issues);
         return null;
       }
@@ -312,14 +315,6 @@ function applyTheme(theme: ThemeSetting, accent: string) {
   }
 }
 
-function applyDensity(density: DensitySetting) {
-  if (density === "compact") {
-    document.documentElement.dataset.density = "compact";
-  } else {
-    delete document.documentElement.dataset.density;
-  }
-}
-
 export const useStore = create<AppState>((set, get) => ({
   ready: false,
   vaultPath: null,
@@ -330,13 +325,12 @@ export const useStore = create<AppState>((set, get) => ({
   chemistry: null,
   screen: "dashboard",
   selectedRollId: null,
+  focusFrame: null,
   accent: "#ffb366",
   theme: "dark",
-  density: "comfortable",
   lang: "en",
   autoBackup: "off",
   vaultRecents: [],
-  importMode: "reference",
   paletteOpen: false,
   loadIssues: [],
   openError: null,
@@ -354,8 +348,10 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   setScreen: (screen) => set({ screen }),
-  openRoll: (id) => set({ selectedRollId: id, screen: "rolls" }),
-  closeRoll: () => set({ selectedRollId: null }),
+  openRoll: (id) => set({ selectedRollId: id, screen: "rolls", focusFrame: null }),
+  openFrame: (rollId, index) => set({ selectedRollId: rollId, screen: "rolls", focusFrame: { rollId, index } }),
+  clearFocusFrame: () => set({ focusFrame: null }),
+  closeRoll: () => set({ selectedRollId: null, focusFrame: null }),
 
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
 
@@ -371,17 +367,6 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const settings = await load(SETTINGS_STORE, { autoSave: true });
       await settings.set("theme", theme);
-    } catch {
-      return;
-    }
-  },
-
-  setDensity: async (density) => {
-    applyDensity(density);
-    set({ density });
-    try {
-      const settings = await load(SETTINGS_STORE, { autoSave: true });
-      await settings.set("density", density);
     } catch {
       return;
     }
@@ -407,16 +392,6 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 
-  setImportMode: async (mode) => {
-    set({ importMode: mode });
-    try {
-      const settings = await load(SETTINGS_STORE, { autoSave: true });
-      await settings.set("importMode", mode);
-    } catch {
-      return;
-    }
-  },
-
   setAccent: async (color, persist = true) => {
     applyAccent(color);
     set({ accent: color });
@@ -436,16 +411,11 @@ export const useStore = create<AppState>((set, get) => ({
       const saved = await settings.get<string>(VAULT_KEY);
       const accent = await settings.get<string>("accentColor");
       const theme = await settings.get<ThemeSetting>("theme");
-      const density = await settings.get<DensitySetting>("density");
       const autoBackup = await settings.get<AutoBackupSetting>("autoBackup");
       const recents = await settings.get<string[]>("vaultRecents");
-      const importMode = await settings.get<"reference" | "copy">("importMode");
       const lang = await settings.get<"en" | "de">("lang");
       if (lang === "de") {
         set({ lang: "de" });
-      }
-      if (importMode === "copy") {
-        set({ importMode: "copy" });
       }
       if (accent) {
         applyAccent(accent);
@@ -454,10 +424,6 @@ export const useStore = create<AppState>((set, get) => ({
       if (theme === "light" || theme === "dark" || theme === "system") {
         applyTheme(theme, accent ?? "#ffb366");
         set({ theme });
-      }
-      if (density === "compact") {
-        applyDensity(density);
-        set({ density });
       }
       if (autoBackup === "daily" || autoBackup === "weekly") {
         set({ autoBackup });
@@ -525,8 +491,22 @@ export const useStore = create<AppState>((set, get) => ({
   switchVault: async (path) => {
     await flushQueuedWrites();
     clearFailedWrites();
+    const previousPath = get().vaultPath;
     const info = await initVault(path);
-    const { issues, ...data } = await loadVaultData();
+    let loaded: Awaited<ReturnType<typeof loadVaultData>>;
+    try {
+      loaded = await loadVaultData();
+    } catch (error) {
+      if (previousPath) {
+        try {
+          await initVault(previousPath);
+        } catch {
+          // Keep the original load error; the backend rollback is best-effort.
+        }
+      }
+      throw error;
+    }
+    const { issues, ...data } = loaded;
     set({
       vaultPath: info.path,
       vaultInfo: info,
@@ -535,6 +515,7 @@ export const useStore = create<AppState>((set, get) => ({
       openError: null,
       writeError: null,
       selectedRollId: null,
+      focusFrame: null,
       screen: "dashboard",
     });
     try {
@@ -582,6 +563,10 @@ export const useStore = create<AppState>((set, get) => ({
       ),
       maintenance: current.maintenance.filter((m) => m.gearId !== id),
     });
+    const affected = (get().rolls ?? []).filter((r) => r.cameraId === id);
+    if (affected.length > 0) {
+      await Promise.all(affected.map((r) => get().updateRoll(r.id, { cameraId: undefined })));
+    }
   },
 
   addLens: async (data) => {
@@ -605,6 +590,10 @@ export const useStore = create<AppState>((set, get) => ({
       lenses: current.lenses.filter((l) => l.id !== id),
       maintenance: current.maintenance.filter((m) => m.gearId !== id),
     });
+    const affected = (get().rolls ?? []).filter((r) => r.lensId === id);
+    if (affected.length > 0) {
+      await Promise.all(affected.map((r) => get().updateRoll(r.id, { lensId: undefined })));
+    }
   },
 
   addMaintenance: async (data) => {
@@ -698,13 +687,6 @@ export const useStore = create<AppState>((set, get) => ({
     await get().updateRoll(id, patch);
   },
 
-  importScans: async (id, folder, fileNames) => {
-    const roll = (get().rolls ?? []).find((r) => r.id === id);
-    if (!roll) return;
-    const frames = mergeFrames(roll.frames, fileNames);
-    await get().updateRoll(id, { scanFolder: folder, frames, status: "scanned" });
-  },
-
   updateFrame: async (rollId, index, patch) => {
     const roll = (get().rolls ?? []).find((r) => r.id === rollId);
     if (!roll) return;
@@ -735,32 +717,34 @@ export const useStore = create<AppState>((set, get) => ({
     const current = get().sessions ?? [];
     set({ sessions: [session, ...current].sort((a, b) => b.date.localeCompare(a.date)) });
 
-    for (const item of data.rolls) {
-      const roll = (get().rolls ?? []).find((r) => r.id === item.rollId);
-      if (!roll) continue;
-      if (data.kind === "self") {
-        await get().updateRoll(item.rollId, {
-          status: "developed",
-          dev: {
-            developer: data.developer,
-            dilution: data.dilution,
-            tempC: data.tempC,
-            time: data.time,
-            agitation: data.agitation,
-            sessionRef: session.id,
-          },
-        });
-      } else {
-        const existingLab = roll.lab;
-        await get().updateRoll(item.rollId, {
-          status: "developed",
-          lab: {
-            labName: data.labName || existingLab?.labName || "Lab",
-            cost: existingLab?.cost,
-          },
-        });
-      }
-    }
+    await Promise.all(
+      data.rolls.map(async (item) => {
+        const roll = (get().rolls ?? []).find((r) => r.id === item.rollId);
+        if (!roll) return;
+        if (data.kind === "self") {
+          await get().updateRoll(item.rollId, {
+            status: "developed",
+            dev: {
+              developer: data.developer,
+              dilution: data.dilution,
+              tempC: data.tempC,
+              time: data.time,
+              agitation: data.agitation,
+              sessionRef: session.id,
+            },
+          });
+        } else {
+          const existingLab = roll.lab;
+          await get().updateRoll(item.rollId, {
+            status: "developed",
+            lab: {
+              labName: data.labName || existingLab?.labName || "Lab",
+              cost: existingLab?.cost,
+            },
+          });
+        }
+      })
+    );
 
     const chemistry = get().chemistry;
     if (chemistry) {
@@ -798,12 +782,13 @@ export const useStore = create<AppState>((set, get) => ({
       }
     }
     if (session && session.kind === "self") {
-      for (const rollId of session.rolls) {
+      const revertIds = session.rolls.filter((rollId) => {
         const roll = (get().rolls ?? []).find((r) => r.id === rollId);
-        if (roll?.status === "developed" && roll.dev?.sessionRef === session.id) {
-          await get().updateRoll(rollId, { status: "shot", dev: undefined });
-        }
-      }
+        return roll?.status === "developed" && roll.dev?.sessionRef === session.id;
+      });
+      await Promise.all(
+        revertIds.map((rollId) => get().updateRoll(rollId, { status: "shot", dev: undefined }))
+      );
     }
   },
 
@@ -851,25 +836,29 @@ export const useStore = create<AppState>((set, get) => ({
     }
 
     if (session.kind === "self") {
-      for (const rollId of session.rolls) {
-        await get().updateRoll(rollId, {
-          dev: {
-            developer: next.developer,
-            dilution: next.dilution,
-            tempC: next.tempC,
-            time: next.time,
-            agitation: next.agitation,
-            sessionRef: session.id,
-          },
-        });
-      }
+      await Promise.all(
+        session.rolls.map((rollId) =>
+          get().updateRoll(rollId, {
+            dev: {
+              developer: next.developer,
+              dilution: next.dilution,
+              tempC: next.tempC,
+              time: next.time,
+              agitation: next.agitation,
+              sessionRef: session.id,
+            },
+          })
+        )
+      );
     } else {
-      for (const rollId of session.rolls) {
-        const roll = (get().rolls ?? []).find((r) => r.id === rollId);
-        await get().updateRoll(rollId, {
-          lab: { labName: next.developer.trim() || "Lab", cost: roll?.lab?.cost },
-        });
-      }
+      await Promise.all(
+        session.rolls.map((rollId) => {
+          const roll = (get().rolls ?? []).find((r) => r.id === rollId);
+          return get().updateRoll(rollId, {
+            lab: { labName: next.developer.trim() || "Lab", cost: roll?.lab?.cost },
+          });
+        })
+      );
     }
   },
 

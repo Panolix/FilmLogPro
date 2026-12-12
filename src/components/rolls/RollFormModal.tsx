@@ -3,6 +3,7 @@ import Modal from "../Modal";
 import { useStore } from "../../store";
 import { STOCKS, stockById, stockLabel } from "../../stocks";
 import { useT } from "../../i18n";
+import { notify } from "../../feedback";
 import type { Roll } from "../../types";
 
 interface RollFormModalProps {
@@ -63,7 +64,7 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
       onClose();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      window.alert(`${t("Failed to save roll")}: ${message}`);
+      notify(`${t("Failed to save roll")}: ${message}`, "danger");
     } finally {
       setSaving(false);
     }

@@ -5,6 +5,7 @@ import { STOCKS, stockLabel } from "../../stocks";
 import { useT, pluralText } from "../../i18n";
 import { capacityText, chemistryKindText, storageText } from "../../statusLabels";
 import { onActivate } from "../../utils/a11y";
+import { notify } from "../../feedback";
 import type { ChemistryData, ChemistryItem, ChemistryKind } from "../../types";
 
 const KINDS: ChemistryKind[] = ["bw-dev", "color-kit", "fixer", "wetting", "stop", "other"];
@@ -42,7 +43,7 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed")}: ${error}`);
+      notify(`${t("Failed")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -112,7 +113,7 @@ function AddStockModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed")}: ${error}`);
+      notify(`${t("Failed")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -185,7 +186,7 @@ function EditChemistryModal({ item, onClose }: { item: ChemistryItem; onClose: (
       });
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed")}: ${error}`);
+      notify(`${t("Failed")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -259,7 +260,7 @@ function EditStockModal({
       });
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed")}: ${error}`);
+      notify(`${t("Failed")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -299,7 +300,13 @@ function EditStockModal({
   );
 }
 
-export default function ChemistryScreen() {
+export default function ChemistryScreen({
+  embedded = false,
+  view = "all",
+}: {
+  embedded?: boolean;
+  view?: "all" | "chemistry" | "stock";
+}) {
   const t = useT();
   const chemistry = useStore((s) => s.chemistry);
   const updateFilmStockEntry = useStore((s) => s.updateFilmStockEntry);
@@ -317,7 +324,11 @@ export default function ChemistryScreen() {
   const [shoppingInput, setShoppingInput] = useState("");
 
   if (!chemistry) {
-    return <div className="topbar"><div><h1>{t("Chemistry")}</h1><div className="sub">{t("Loading vault…")}</div></div></div>;
+    return embedded ? (
+      <div className="panel empty-state">{t("Loading vault…")}</div>
+    ) : (
+      <div className="topbar"><div><h1>{t("Chemistry")}</h1><div className="sub">{t("Loading vault…")}</div></div></div>
+    );
   }
 
   const rollsInStock = chemistry.filmStock.reduce((n, f) => n + f.rollsLeft, 0);
@@ -326,93 +337,115 @@ export default function ChemistryScreen() {
 
   return (
     <>
-      <div className="topbar">
-        <div>
-          <h1>{t("Chemistry")} &amp; {t("Film stock")}</h1>
-          <div className="sub">{t("Freezer, fridge and the darkroom shelf")}</div>
+      {!embedded && (
+        <div className="topbar">
+          <div>
+            <h1>{t("Chemistry")} &amp; {t("Film stock")}</h1>
+            <div className="sub">{t("Freezer, fridge and the darkroom shelf")}</div>
+          </div>
+          <div className="actions">
+            <button className="btn" onClick={() => setShowStock(true)}>{t("+ Add film stock")}</button>
+            <button className="btn primary" onClick={() => setShowChem(true)}>{t("+ Add chemistry")}</button>
+          </div>
         </div>
-        <div className="actions">
-          <button className="btn" onClick={() => setShowStock(true)}>{t("+ Add film stock")}</button>
-          <button className="btn primary" onClick={() => setShowChem(true)}>{t("+ Add chemistry")}</button>
+      )}
+
+      {embedded && (
+        <div className="darkroom-section-actions">
+          {view !== "chemistry" && (
+            <button className="btn" onClick={() => setShowStock(true)}>{t("+ Add film stock")}</button>
+          )}
+          {view !== "stock" && (
+            <button className="btn primary" onClick={() => setShowChem(true)}>{t("+ Add chemistry")}</button>
+          )}
         </div>
-      </div>
+      )}
 
       <div className="stat-row">
-        <div className="stat-card">
-          <div className="label">{t("Film rolls in stock")}</div>
-          <div className="value">{rollsInStock}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">{t("Chemistry items")}</div>
-          <div className="value">{chemistry.chemistry.length}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">{t("Near exhaustion")}</div>
-          <div className="value">{watchCount}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">{t("Reorder pending")}</div>
-          <div className="value">{reorderCount}</div>
-          <div className="note">{t("items on the shopping list")}</div>
-        </div>
-      </div>
-
-      <section>
-        <div className="section-head"><h2>{t("Film stock")}</h2></div>
-        {chemistry.filmStock.length === 0 ? (
-          <div className="panel empty-state">{t("No film in the inventory yet.")}</div>
-        ) : (
-          <div className="table-card">
-            <table>
-              <thead>
-                <tr><th>{t("Stock")}</th><th>{t("Rolls left")}</th><th>{t("Expiry")}</th><th>{t("Storage")}</th><th>{t("Status")}</th><th></th></tr>
-              </thead>
-              <tbody>
-                {chemistry.filmStock.map((entry) => {
-                  const status =
-                    entry.rollsLeft === 0
-                      ? { label: t("Out of stock"), cls: "res-bad" }
-                      : entry.rollsLeft <= 2
-                        ? { label: t("Low"), cls: "res-warn" }
-                        : { label: t("OK"), cls: "res-good" };
-                  return (
-                    <tr key={entry.stockRef}>
-                      <td><b>{stockLabel(entry.stockRef)}</b></td>
-                      <td>
-                        <span className="row-actions">
-                          <button
-                            className="btn"
-                            onClick={() => void updateFilmStockEntry(entry.stockRef, { rollsLeft: Math.max(0, entry.rollsLeft - 1) })}
-                          >
-                            −
-                          </button>
-                          {entry.rollsLeft}
-                          <button
-                            className="btn"
-                            onClick={() => void updateFilmStockEntry(entry.stockRef, { rollsLeft: entry.rollsLeft + 1 })}
-                          >
-                            +
-                          </button>
-                        </span>
-                      </td>
-                      <td>{entry.expiry ?? "—"}</td>
-                      <td>{storageText(entry.storage)}</td>
-                      <td><span className={`res ${status.cls}`}>{status.label}</span></td>
-                      <td>
-                        <span className="row-actions">
-                          <button className="btn" onClick={() => setEditStock(entry)}>{t("Edit")}</button>
-                          <button className="btn ghost" onClick={() => void deleteFilmStockEntry(entry.stockRef)}>{t("Remove")}</button>
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        {view !== "chemistry" && (
+          <div className="stat-card">
+            <div className="label">{t("Film rolls in stock")}</div>
+            <div className="value">{rollsInStock}</div>
           </div>
         )}
-      </section>
+        {view !== "stock" && (
+          <>
+            <div className="stat-card">
+              <div className="label">{t("Chemistry items")}</div>
+              <div className="value">{chemistry.chemistry.length}</div>
+            </div>
+            <div className="stat-card">
+              <div className="label">{t("Near exhaustion")}</div>
+              <div className="value">{watchCount}</div>
+            </div>
+            <div className="stat-card">
+              <div className="label">{t("Reorder pending")}</div>
+              <div className="value">{reorderCount}</div>
+              <div className="note">{t("items on the shopping list")}</div>
+            </div>
+          </>
+        )}
+      </div>
 
+      {view !== "chemistry" && (
+        <section>
+          <div className="section-head"><h2>{t("Film stock")}</h2></div>
+          {chemistry.filmStock.length === 0 ? (
+            <div className="panel empty-state">{t("No film in the inventory yet.")}</div>
+          ) : (
+            <div className="table-card">
+              <table>
+                <thead>
+                  <tr><th>{t("Stock")}</th><th>{t("Rolls left")}</th><th>{t("Expiry")}</th><th>{t("Storage")}</th><th>{t("Status")}</th><th></th></tr>
+                </thead>
+                <tbody>
+                  {chemistry.filmStock.map((entry) => {
+                    const status =
+                      entry.rollsLeft === 0
+                        ? { label: t("Out of stock"), cls: "res-bad" }
+                        : entry.rollsLeft <= 2
+                          ? { label: t("Low"), cls: "res-warn" }
+                          : { label: t("OK"), cls: "res-good" };
+                    return (
+                      <tr key={entry.stockRef}>
+                        <td><b>{stockLabel(entry.stockRef)}</b></td>
+                        <td>
+                          <span className="row-actions">
+                            <button
+                              className="btn"
+                              onClick={() => void updateFilmStockEntry(entry.stockRef, { rollsLeft: Math.max(0, entry.rollsLeft - 1) })}
+                            >
+                              −
+                            </button>
+                            {entry.rollsLeft}
+                            <button
+                              className="btn"
+                              onClick={() => void updateFilmStockEntry(entry.stockRef, { rollsLeft: entry.rollsLeft + 1 })}
+                            >
+                              +
+                            </button>
+                          </span>
+                        </td>
+                        <td>{entry.expiry ?? "—"}</td>
+                        <td>{storageText(entry.storage)}</td>
+                        <td><span className={`res ${status.cls}`}>{status.label}</span></td>
+                        <td>
+                          <span className="row-actions">
+                            <button className="btn" onClick={() => setEditStock(entry)}>{t("Edit")}</button>
+                            <button className="btn ghost" onClick={() => void deleteFilmStockEntry(entry.stockRef)}>{t("Remove")}</button>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {view !== "stock" && (
       <section>
         <div className="section-head">
           <h2>{t("Chemistry")}</h2>
@@ -461,7 +494,9 @@ export default function ChemistryScreen() {
           </div>
         )}
       </section>
+      )}
 
+      {view !== "stock" && (
       <section>
         <div className="section-head"><h2>{t("Shopping list")}</h2></div>
         <div className="panel">
@@ -517,6 +552,7 @@ export default function ChemistryScreen() {
           )}
         </div>
       </section>
+      )}
 
       {showChem && <AddChemistryModal onClose={() => setShowChem(false)} />}
       {showStock && <AddStockModal onClose={() => setShowStock(false)} />}

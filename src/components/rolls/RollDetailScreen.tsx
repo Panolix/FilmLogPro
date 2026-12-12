@@ -1,18 +1,18 @@
-import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Modal from "../Modal";
 import RollFormModal from "./RollFormModal";
 import { useStore } from "../../store";
 import { repo } from "../../repo";
 import { stockLabel, BW_DEVELOPERS } from "../../stocks";
-import { buildContactSheetBase64 } from "../../utils/contactSheet";
 import { formatMoney } from "../../utils/format";
 import { statusBadgeClass } from "./RollsScreen";
 import { rollStatusText } from "../../statusLabels";
 import { useT, pluralText } from "../../i18n";
 import { onActivate } from "../../utils/a11y";
-import type { Frame, FrameGeometry, Roll } from "../../types";
+import { confirmAction, notify } from "../../feedback";
+import type { Frame, Roll } from "../../types";
 
 function FrameStars({
   value,
@@ -47,93 +47,34 @@ function FrameStars({
   );
 }
 
-function geometryOf(frame: Frame | null): FrameGeometry {
-  return frame?.geometry ?? { rotate: 0 };
+function FrameStarsText(rating: number): string {
+  return "★".repeat(rating) + "☆".repeat(5 - rating);
 }
 
-function FrameImage({
-  roll,
-  frame,
-  maxSide,
-  variant,
-}: {
-  roll: Roll;
-  frame: Frame;
-  maxSide: number;
-  variant: "cell" | "fit" | "lightbox";
-}) {
-  const t = useT();
-  const [thumb, setThumb] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const geoKey = JSON.stringify(frame.geometry ?? null);
-
-  useEffect(() => {
-    let alive = true;
-    setThumb(null);
-    setFailed(false);
-    if (!roll.scanFolder || !frame.fileName) return;
-    const abs = `${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`;
-    const geo = frame.geometry ?? undefined;
-    repo
-      .frameThumbnail(abs, maxSide, geo)
-      .then((data) => {
-        if (alive) setThumb(data);
-      })
-      .catch(() => {
-        if (alive) setFailed(true);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [roll.scanFolder, roll.id, frame.fileName, maxSide, geoKey]);
-
-  if (thumb) {
-    if (variant === "cell") {
-      return <img className="frame-img" src={thumb} alt={`${t("Frame")} ${frame.index}`} />;
-    }
-    if (variant === "fit") {
-      return <img className="frame-img fit" src={thumb} alt={`${t("Frame")} ${frame.index}`} />;
-    }
-    return <img src={thumb} alt={`${t("Frame")} ${frame.index}`} />;
-  }
-  return (
-    <div className={variant === "fit" ? "frame-placeholder tall" : "frame-placeholder"}>
-      {failed ? t("no preview") : "…"}
-    </div>
-  );
-}
-
-function FrameCell({
-  roll,
+function FrameChip({
   frame,
   selected,
   onSelect,
 }: {
-  roll: Roll;
   frame: Frame;
   selected: boolean;
   onSelect: () => void;
 }) {
   return (
-    <div
-      className={`frame g2${selected ? " sel" : ""}`}
+    <button
+      type="button"
+      className={`frame-chip${selected ? " sel" : ""}`}
       onClick={onSelect}
-      role="button"
-      tabIndex={0}
       aria-pressed={selected}
-      aria-label={`${frame.index}`}
-      onKeyDown={onActivate(onSelect)}
     >
-      <FrameImage roll={roll} frame={frame} maxSide={640} variant="cell" />
-      <span className="num">{frame.index}</span>
-      {frame.keeper && <span className="keep">⚑</span>}
-      {frame.rating > 0 && <span className="stars frame-stars">{FrameStarsText(frame.rating)}</span>}
-    </div>
+      <span className="frame-chip-index">#{frame.index}</span>
+      {frame.rating > 0 && <span className="frame-chip-stars">{FrameStarsText(frame.rating)}</span>}
+      {frame.keeper && <span className="frame-chip-keeper">⚑</span>}
+      {frame.tags.length > 0 && (
+        <span className="frame-chip-tags">{frame.tags.slice(0, 2).join(" · ")}</span>
+      )}
+    </button>
   );
-}
-
-function FrameStarsText(rating: number): string {
-  return "★".repeat(rating) + "☆".repeat(5 - rating);
 }
 
 function TagField({
@@ -198,7 +139,7 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       }
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed")}: ${error}`);
+      notify(`${t("Failed")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -273,7 +214,7 @@ function ArchiveModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       await archiveRoll(roll.id, binder.trim(), page.trim());
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed")}: ${error}`);
+      notify(`${t("Failed")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -301,87 +242,6 @@ function ArchiveModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   );
 }
 
-function ImportModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
-  const t = useT();
-  const importScans = useStore((s) => s.importScans);
-  const importMode = useStore((s) => s.importMode);
-  const [folder, setFolder] = useState(roll.scanFolder ?? "");
-  const [files, setFiles] = useState<string[] | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const pick = async () => {
-    const selection = await openDialog({ directory: true, multiple: false });
-    if (!selection) return;
-    const dir = selection as string;
-    setFolder(dir);
-    setBusy(true);
-    try {
-      const names = await invoke<string[]>("list_scan_files", { path: dir });
-      setFiles(names);
-    } catch (error) {
-      window.alert(`${t("Failed to list folder")}: ${error}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submit = async () => {
-    if (!folder || !files || files.length === 0) return;
-    setBusy(true);
-    try {
-      let targetFolder = folder;
-      if (importMode === "copy") {
-        targetFolder = await invoke<string>("copy_scans_to_vault", {
-          sourceDir: folder,
-          fileNames: files,
-          subFolder: `roll-${String(roll.number).padStart(3, "0")}`,
-        });
-      }
-      await importScans(roll.id, targetFolder, files);
-      onClose();
-    } catch (error) {
-      window.alert(`${t("Failed to import")}: ${error}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal title={t("Import scans")} onClose={onClose}>
-      <p className="import-note">
-        {importMode === "copy"
-          ? t("Copy mode: files are duplicated into your vault (Scans\\roll-XXX) so it stays self-contained.")
-          : t("Reference mode: scans stay in place — FilmLogPro only links to the folder. Frames are numbered in filename order.")}
-      </p>
-      <div className="set-row" style={{ paddingLeft: 0, paddingRight: 0 }}>
-        <div className="info">
-          <h4>{t("Scan folder")}</h4>
-          <div className="desc">{folder || t("No folder selected")}</div>
-        </div>
-        <div className="control">
-          <button className="btn" onClick={() => void pick()}>{t("Browse…")}</button>
-        </div>
-      </div>
-      {files && (
-        <div className="import-count">
-          {files.length === 1 ? t("1 image file found") : `${files.length} ${t("image files found")}`}
-          {files.length === 0 ? ` — ${t("nothing to import")}` : ""}
-        </div>
-      )}
-      <div className="modal-foot">
-        <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
-        <button
-          className="btn primary"
-          onClick={() => void submit()}
-          disabled={busy || !files || files.length === 0}
-        >
-          {busy ? t("Working…") : `${t("Import")}${files ? ` ${files.length} ${t("frames")}` : ""}`}
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
 function DefaultsModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   const t = useT();
   const updateRoll = useStore((s) => s.updateRoll);
@@ -400,7 +260,7 @@ function DefaultsModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       });
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed")}: ${error}`);
+      notify(`${t("Failed")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -445,47 +305,114 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
   const closeRoll = useStore((s) => s.closeRoll);
   const gear = useStore((s) => s.gear);
   const updateFrame = useStore((s) => s.updateFrame);
+  const updateRoll = useStore((s) => s.updateRoll);
   const markShot = useStore((s) => s.markShot);
   const deleteRoll = useStore((s) => s.deleteRoll);
+  const focusFrame = useStore((s) => s.focusFrame);
+  const clearFocusFrame = useStore((s) => s.clearFocusFrame);
 
   const [selectedFrame, setSelectedFrame] = useState<number | null>(null);
-  const [modal, setModal] = useState<"none" | "dev" | "archive" | "import" | "defaults" | "edit">("none");
-  const [lightbox, setLightbox] = useState(false);
-  const [busyPdf, setBusyPdf] = useState(false);
+  const [modal, setModal] = useState<"none" | "dev" | "archive" | "defaults" | "edit">("none");
+  const [linking, setLinking] = useState(false);
+  const frameEditorRef = useRef<HTMLDivElement>(null);
 
   const camera = gear?.cameras.find((c) => c.id === roll.cameraId);
   const lens = gear?.lenses.find((l) => l.id === roll.lensId);
   const frame = roll.frames.find((f) => f.index === selectedFrame) ?? null;
   const keepers = roll.frames.filter((f) => f.keeper).length;
 
-  const action: { label: string; run: () => void } | null =
-    roll.status === "loaded"
-      ? { label: t("Mark fully shot"), run: () => void markShot(roll.id) }
-      : roll.status === "shot"
-        ? { label: t("Log development…"), run: () => setModal("dev") }
-        : roll.status === "developed"
-          ? { label: t("Import scans…"), run: () => setModal("import") }
-          : roll.status === "scanned"
-            ? { label: t("Archive…"), run: () => setModal("archive") }
-            : null;
+  useEffect(() => {
+    setSelectedFrame(null);
+    setModal("none");
+  }, [roll.id]);
+
+  useEffect(() => {
+    if (focusFrame?.rollId === roll.id) {
+      setSelectedFrame(focusFrame.index);
+      clearFocusFrame();
+    }
+  }, [focusFrame, roll.id, clearFocusFrame]);
+
+  useEffect(() => {
+    if (selectedFrame == null) return;
+    frameEditorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [selectedFrame]);
+
+  const patchFrame = useCallback(
+    (patch: Partial<Frame>) => {
+      if (selectedFrame == null) return;
+      void updateFrame(roll.id, selectedFrame, patch);
+    },
+    [selectedFrame, roll.id, updateFrame]
+  );
+
+  const linkFolder = async () => {
+    const selection = await openDialog({ directory: true, multiple: false });
+    if (!selection) return;
+    setLinking(true);
+    try {
+      await updateRoll(roll.id, {
+        scanFolder: selection as string,
+        ...(roll.status === "developed" ? { status: "scanned" as const } : {}),
+      });
+      notify(t("Scan folder linked."), "success");
+    } catch (error) {
+      notify(`${t("Failed")}: ${error}`, "danger");
+    } finally {
+      setLinking(false);
+    }
+  };
+
+  const unlinkFolder = async () => {
+    if (
+      !(await confirmAction(t("Unlink the scan folder? Frames and ratings are kept."), {
+        confirmLabel: t("Unlink"),
+        danger: true,
+      }))
+    ) {
+      return;
+    }
+    try {
+      await updateRoll(roll.id, {
+        scanFolder: undefined,
+        ...(roll.status === "scanned" ? { status: "developed" as const } : {}),
+      });
+    } catch (error) {
+      notify(`${t("Failed")}: ${error}`, "danger");
+    }
+  };
+
+  const revealFolder = async () => {
+    if (!roll.scanFolder) return;
+    try {
+      await revealItemInDir(roll.scanFolder);
+    } catch (error) {
+      notify(`${t("Could not reveal folder")}: ${error}`, "danger");
+    }
+  };
+
+  const addFrame = () => {
+    const nextIndex = roll.frames.reduce((max, f) => Math.max(max, f.index), 0) + 1;
+    const nextFrame: Frame = { index: nextIndex, rating: 0, keeper: false, tags: [] };
+    setSelectedFrame(nextIndex);
+    void updateRoll(roll.id, { frames: [...roll.frames, nextFrame] });
+  };
 
   const writeSidecars = async () => {
     if (!roll.scanFolder) return;
     const targets = roll.frames.filter((f) => f.fileName);
     if (targets.length === 0) return;
-    if (
-      !window.confirm(
-        `${t("Write XMP sidecar files for")} ${targets.length} ${targets.length === 1 ? t("frame") : t("frames")}.\n\n${t("Existing sidecars with the same name are overwritten. Lightroom and other tools read these automatically.")}`
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmAction(
+      `${t("Write XMP sidecar files for")} ${targets.length} ${targets.length === 1 ? t("frame") : t("frames")}.\n\n${t("Existing sidecars with the same name are overwritten. Lightroom and other tools read these automatically.")}`,
+      { confirmLabel: t("Write XMP sidecars") }
+    );
+    if (!ok) return;
     try {
       const files = targets.map((f) => {
         const base = (f.fileName as string).replace(/\.[^.]+$/, "");
         const context = `Roll #${String(roll.number).padStart(3, "0")}, ${stockLabel(roll.stockRef)} @ EI ${roll.ei}${camera ? `, ${camera.name}` : ""}`;
         const description = [f.note, context].filter(Boolean).join(" — ");
-        const subjects = f.tags.map((t) => `<rdf:li>${escXml(t)}</rdf:li>`).join("");
+        const subjects = f.tags.map((tag) => `<rdf:li>${escXml(tag)}</rdf:li>`).join("");
         const xmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="${f.rating}" xmp:Label="${f.keeper ? "Keeper" : ""}" dc:description="${escXml(description)}">${f.tags.length ? `<dc:subject><rdf:Bag>${subjects}</rdf:Bag></dc:subject>` : ""}</rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>`;
         return {
           path: `${roll.scanFolder!.replace(/[\\/]+$/, "")}/${base}.xmp`,
@@ -493,125 +420,35 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         };
       });
       const count = await repo.writeXmpSidecars(files);
-      window.alert(`${t("XMP sidecars written")}: ${count}`);
+      notify(`${t("XMP sidecars written")}: ${count}`, "success");
     } catch (error) {
-      window.alert(`${t("XMP export failed")}: ${error}`);
+      notify(`${t("XMP export failed")}: ${error}`, "danger");
     }
   };
 
-  const exportPdf = async () => {
-    if (roll.frames.length === 0) return;
-    setBusyPdf(true);
-    try {
-      const { base64, skipped } = await buildContactSheetBase64(roll, gear ?? undefined);
-      const path = await saveDialog({
-        defaultPath: `contact-sheet-roll-${String(roll.number).padStart(3, "0")}.pdf`,
-        filters: [{ name: "PDF", extensions: ["pdf"] }],
-      });
-      if (!path) return;
-      await invoke("save_base64_file", { path, data: base64 });
-      window.alert(
-        skipped > 0
-          ? skipped === 1
-            ? `${t("Contact sheet saved.")} ${t("1 frame had no preview (RAW or missing scans render as placeholders).")}`
-            : `${t("Contact sheet saved.")} ${skipped} ${t("frames had no preview (RAW or missing scans render as placeholders).")}`
-          : t("Contact sheet saved.")
-      );
-    } catch (error) {
-      window.alert(`${t("PDF export failed")}: ${error}`);
-    } finally {
-      setBusyPdf(false);
-    }
+  const removeRoll = async () => {
+    const ok = await confirmAction(
+      `${t("Delete roll")} #${String(roll.number).padStart(3, "0")}? ${t("It moves to the vault Trash.")}`,
+      { confirmLabel: t("Delete roll"), danger: true }
+    );
+    if (ok) await deleteRoll(roll.id);
   };
 
-  const patchFrame = (patch: Partial<Frame>) => {
-    if (selectedFrame == null) return;
-    void updateFrame(roll.id, selectedFrame, patch);
-  };
-
-  const rotateFrameBy = (frame: Frame, delta: number) => {
-    const geo = geometryOf(frame);
-    const rotate = ((((geo.rotate + delta) % 360) + 360) % 360) as FrameGeometry["rotate"];
-    patchFrame({ geometry: { ...geo, rotate: rotate } });
-  };
-
-  const flipFrame = (frame: Frame) => {
-    const geo = geometryOf(frame);
-    patchFrame({ geometry: { ...geo, flipH: !geo.flipH } });
-  };
-
-  const bakeFrame = async (frame: Frame) => {
-    if (!roll.scanFolder || !frame.fileName) return;
-    const base = frame.fileName.replace(/\.[^.]+$/, "");
-    const source = `${roll.scanFolder.replace(/[\\/]+$/, "")}/${frame.fileName}`;
-    const dest = await saveDialog({
-      defaultPath: `${roll.scanFolder.replace(/[\\/]+$/, "")}/${base}-corrected.jpg`,
-      filters: [{ name: "JPEG", extensions: ["jpg"] }],
-    });
-    if (!dest) return;
-    if (String(dest).trim().toLowerCase() === source.trim().toLowerCase()) {
-      window.alert(t("Pick a new file name — the original scan is never overwritten."));
-      return;
-    }
-    try {
-      await repo.bakeCorrected(
-        source,
-        dest as string,
-        geometryOf(frame)
-      );
-      window.alert(t("Corrected JPEG saved next to the scan."));
-    } catch (error) {
-      window.alert(`${t("Bake failed")}: ${error}`);
-    }
-  };
-
-  const cropStageRef = useRef<HTMLDivElement>(null);
-  const cropStartRef = useRef<{ x: number; y: number } | null>(null);
-  const [cropMode, setCropMode] = useState(false);
-  const [cropRect, setCropRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-
-  const rel = (event: React.MouseEvent) => {
-    const rect = cropStageRef.current?.getBoundingClientRect();
-    if (!rect) return { x: 0, y: 0 };
-    return {
-      x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
-      y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
-    };
-  };
-
-  const onCropMouseDown = (event: React.MouseEvent) => {
-    const point = rel(event);
-    cropStartRef.current = point;
-    setCropRect({ x: point.x, y: point.y, w: 0, h: 0 });
-  };
-
-  const onCropMouseMove = (event: React.MouseEvent) => {
-    if (!cropStartRef.current) return;
-    const point = rel(event);
-    const start = cropStartRef.current;
-    setCropRect({
-      x: Math.min(start.x, point.x),
-      y: Math.min(start.y, point.y),
-      w: Math.abs(point.x - start.x),
-      h: Math.abs(point.y - start.y),
-    });
-  };
-
-  const onCropMouseUp = () => {
-    cropStartRef.current = null;
-  };
-
-  const applyCrop = () => {
-    if (!cropRect || cropRect.w < 0.02 || cropRect.h < 0.02) return;
-    patchFrame({
-      geometry: { ...geometryOf(frame), crop: { ...cropRect, w: cropRect.w, h: cropRect.h } },
-    });
-    setCropRect(null);
-    setCropMode(false);
-  };
+  const action: { label: string; run: () => void } | null =
+    roll.status === "loaded"
+      ? { label: t("Mark fully shot"), run: () => void markShot(roll.id) }
+      : roll.status === "shot"
+        ? { label: t("Log development…"), run: () => setModal("dev") }
+        : roll.status === "developed"
+          ? roll.scanFolder
+            ? { label: t("Mark scanned"), run: () => void updateRoll(roll.id, { status: "scanned" }) }
+            : { label: t("Link scan folder…"), run: () => void linkFolder() }
+          : roll.status === "scanned"
+            ? { label: t("Archive…"), run: () => setModal("archive") }
+            : null;
 
   useEffect(() => {
-    if (roll.frames.length === 0 || modal !== "none" || lightbox) return;
+    if (roll.frames.length === 0 || modal !== "none") return;
     const handler = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
@@ -647,8 +484,8 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         case "x":
         case "X":
           if (selectedFrame != null) {
-            const frame = roll.frames.find((f) => f.index === selectedFrame);
-            if (frame) patchFrame({ keeper: !frame.keeper });
+            const active = roll.frames.find((f) => f.index === selectedFrame);
+            if (active) patchFrame({ keeper: !active.keeper });
           }
           break;
         case "Escape":
@@ -658,24 +495,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  });
-
-  const lightboxIndex = roll.frames.findIndex((f) => f.index === selectedFrame);
-
-  useEffect(() => {
-    if (!lightbox) return;
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setLightbox(false);
-      if (event.key === "ArrowRight" && lightboxIndex < roll.frames.length - 1) {
-        setSelectedFrame(roll.frames[lightboxIndex + 1].index);
-      }
-      if (event.key === "ArrowLeft" && lightboxIndex > 0) {
-        setSelectedFrame(roll.frames[lightboxIndex - 1].index);
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [lightbox, lightboxIndex, roll.frames]);
+  }, [roll.frames, selectedFrame, modal, patchFrame]);
 
   return (
     <>
@@ -689,9 +509,9 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         </h1>
         <div className="chips">
           <span className={`badge ${statusBadgeClass(roll.status)}`}>{rollStatusText(roll.status)}</span>
-      <span className="mchip">{t("Camera")} <b>{camera?.name ?? "—"}</b></span>
-      <span className="mchip">{t("Lens")} <b>{lens?.designation ?? "—"}</b></span>
-      <span className="mchip">{t("Format")} <b>{roll.format}</b></span>
+          <span className="mchip">{t("Camera")} <b>{camera?.name ?? "—"}</b></span>
+          <span className="mchip">{t("Lens")} <b>{lens?.designation ?? "—"}</b></span>
+          <span className="mchip">{t("Format")} <b>{roll.format}</b></span>
           <span className="mchip">{t("Loaded")} <b>{roll.dateLoaded}</b></span>
           {roll.dateFinished && <span className="mchip">{t("Finished")} <b>{roll.dateFinished}</b></span>}
           {roll.location && <span className="mchip">{t("Location")} <b>{roll.location}</b></span>}
@@ -706,8 +526,8 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         </div>
       </div>
 
-          {roll.notes && <p className="roll-notes">{roll.notes}</p>}
-          <div className="roll-actions">
+      {roll.notes && <p className="roll-notes">{roll.notes}</p>}
+      <div className="roll-actions">
         {action && (
           <button className="btn primary" onClick={action.run}>{action.label}</button>
         )}
@@ -715,225 +535,121 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         {roll.frames.length > 0 && roll.scanFolder && (
           <button className="btn" onClick={() => void writeSidecars()}>{t("Write XMP sidecars")}</button>
         )}
-        {roll.frames.length > 0 && (
-          <button className="btn" onClick={() => void exportPdf()} disabled={busyPdf}>
-            {busyPdf ? t("Building PDF…") : t("Contact sheet PDF")}
-          </button>
-        )}
         <button className="btn" onClick={() => setModal("defaults")}>{t("Exposure defaults…")}</button>
-        <button
-          className="btn ghost"
-          onClick={() => {
-            if (window.confirm(`${t("Delete roll")} #${String(roll.number).padStart(3, "0")}? ${t("It moves to the vault Trash.")}`)) {
-              void deleteRoll(roll.id);
-            }
-          }}
-        >
+        <button className="btn ghost" onClick={() => void removeRoll()}>
           {t("Delete roll")}
         </button>
       </div>
 
-      {roll.frames.length === 0 ? (
-        <div className="panel empty-state">
-          {roll.status === "developed"
-            ? t("Developed — import your scans to build the contact sheet.")
-            : t("No scans imported yet.")}
+      <div className="panel folder-panel">
+        <div className="info">
+          <h4>{t("Scan folder")}</h4>
+          <div className="desc">{roll.scanFolder ?? t("No folder linked")}</div>
         </div>
-      ) : (
-        <div className="strip">
-          <div className="sprockets" />
-          <div className="frames">
-            {roll.frames.map((f) => (
-              <FrameCell
-                key={f.index}
-                roll={roll}
-                frame={f}
-                selected={selectedFrame === f.index}
-                onSelect={() => setSelectedFrame(f.index === selectedFrame ? null : f.index)}
-              />
-            ))}
-          </div>
-          <div className="sprockets" />
-          <div className="strip-note">
-            {roll.frames.length} {pluralText(roll.frames.length, "frame", "frames")} · {keepers} {pluralText(keepers, "keeper", "keepers")} · ★ {t("rate with 1-5")} · ⚑ {t("toggle keeper with X")} · {t("move with J/K or arrows")}
+        <div className="control">
+          <button className="btn" onClick={() => void linkFolder()} disabled={linking}>
+            {roll.scanFolder ? t("Change folder…") : t("Choose folder…")}
+          </button>
+          {roll.scanFolder && (
+            <button className="btn" onClick={() => void revealFolder()}>{t("Reveal")}</button>
+          )}
+          {roll.scanFolder && (
+            <button className="btn ghost" onClick={() => void unlinkFolder()}>{t("Unlink")}</button>
+          )}
+        </div>
+      </div>
+
+      <section>
+        <div className="section-head">
+          <h2>{t("Frames")}</h2>
+          <div className="row-actions">
+            <span className="more">
+              {roll.frames.length} {pluralText(roll.frames.length, "frame", "frames")} · {keepers} {pluralText(keepers, "keeper", "keepers")}
+            </span>
+            <button className="btn" onClick={addFrame}>{t("+ Add frame")}</button>
           </div>
         </div>
-      )}
+        {roll.frames.length === 0 ? (
+          <div className="panel empty-state">
+            {t("No frames yet. Add frames manually to rate exposures and keep notes.")}
+          </div>
+        ) : (
+          <>
+            <div className="frame-grid">
+              {roll.frames.map((f) => (
+                <FrameChip
+                  key={f.index}
+                  frame={f}
+                  selected={selectedFrame === f.index}
+                  onSelect={() => setSelectedFrame(f.index === selectedFrame ? null : f.index)}
+                />
+              ))}
+            </div>
+            <div className="strip-note">
+              ★ {t("rate with 1-5")} · ⚑ {t("toggle keeper with X")} · {t("move with J/K or arrows")}
+            </div>
+          </>
+        )}
+      </section>
 
       {frame && (
-        <div className="frame-panel">
-          <div
-            className="frame-preview"
-            style={{ cursor: "zoom-in" }}
-            onClick={() => setLightbox(true)}
-            role="button"
-            tabIndex={0}
-            aria-label={t("Open full size")}
-            onKeyDown={onActivate(() => setLightbox(true))}
-          >
-            <FrameImage roll={roll} frame={frame} maxSide={1600} variant="fit" />
+        <div className="panel frame-editor" ref={frameEditorRef}>
+          <h3>{t("Frame")} {frame.index}</h3>
+          <div className="kv">
+            <span className="k">{t("Rating")}</span><FrameStars value={frame.rating} onChange={(v) => patchFrame({ rating: v })} />
+            <span className="k">{t("Keeper")}</span>
+            <span>
+              <button
+                className={`chip${frame.keeper ? " on" : ""}`}
+                onClick={() => patchFrame({ keeper: !frame.keeper })}
+              >
+                ⚑ {frame.keeper ? t("Keeper") : t("Not kept")}
+              </button>
+            </span>
+            <span className="k">{t("Aperture")}</span>
+            <input
+              className="input"
+              value={frame.exposure?.aperture ?? ""}
+              onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), aperture: e.target.value.trim() || undefined } })}
+              placeholder={roll.defaultExposure?.aperture ? `${roll.defaultExposure.aperture} (${t("default")})` : "f/8"}
+            />
+            <span className="k">{t("Shutter")}</span>
+            <input
+              className="input"
+              value={frame.exposure?.shutter ?? ""}
+              onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), shutter: e.target.value.trim() || undefined } })}
+              placeholder={roll.defaultExposure?.shutter ? `${roll.defaultExposure.shutter} (${t("default")})` : "1/250"}
+            />
+            {frame.fileName && (
+              <>
+                <span className="k">{t("File")}</span><span>{frame.fileName}</span>
+              </>
+            )}
           </div>
-          <div className="frame-info">
-            <h3>{t("Frame")} {frame.index}</h3>
-            <div className="kv">
-              <span className="k">{t("Rating")}</span><FrameStars value={frame.rating} onChange={(v) => patchFrame({ rating: v })} />
-              <span className="k">{t("Keeper")}</span>
-              <span>
-                <button
-                  className={`chip${frame.keeper ? " on" : ""}`}
-                  onClick={() => patchFrame({ keeper: !frame.keeper })}
-                >
-                  ⚑ {frame.keeper ? t("Keeper") : t("Not kept")}
-                </button>
-              </span>
-              <span className="k">{t("Orientation")}</span>
-              <span className="row-actions">
-                <button className="btn" title={t("Rotate left")} onClick={() => rotateFrameBy(frame, -90)}>⟲</button>
-                <button className="btn" title={t("Rotate right")} onClick={() => rotateFrameBy(frame, 90)}>⟳</button>
-                <button className="btn" title={t("Mirror horizontally")} onClick={() => flipFrame(frame)}>⇔</button>
-                {frame.geometry && (
-                  <button className="btn ghost" onClick={() => patchFrame({ geometry: undefined })}>{t("Reset")}</button>
-                )}
-              </span>
-              <span className="k">{t("Aperture")}</span>
-              <input
-                className="input"
-                value={frame.exposure?.aperture ?? ""}
-                onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), aperture: e.target.value.trim() || undefined } })}
-                placeholder={roll.defaultExposure?.aperture ? `${roll.defaultExposure.aperture} (${t("default")})` : "f/8"}
-              />
-              <span className="k">{t("Shutter")}</span>
-              <input
-                className="input"
-                value={frame.exposure?.shutter ?? ""}
-                onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), shutter: e.target.value.trim() || undefined } })}
-                placeholder={roll.defaultExposure?.shutter ? `${roll.defaultExposure.shutter} (${t("default")})` : "1/250"}
-              />
-              <span className="k">{t("File")}</span><span>{frame.fileName ?? "—"}</span>
-            </div>
-            <label className="form-field">
-              <span>{t("Tags (comma separated)")}</span>
-              <TagField
-                key={frame.index}
-                tags={frame.tags}
-                onCommit={(tags) => patchFrame({ tags })}
-                placeholder={t("street, athens, rain")}
-              />
-            </label>
-            <label className="form-field">
-              <span>{t("Note")}</span>
-              <input
-                value={frame.note ?? ""}
-                onChange={(e) => patchFrame({ note: e.target.value })}
-                placeholder={t("What happened in this frame?")}
-              />
-            </label>
-          </div>
+          <label className="form-field">
+            <span>{t("Tags (comma separated)")}</span>
+            <TagField
+              key={frame.index}
+              tags={frame.tags}
+              onCommit={(tags) => patchFrame({ tags })}
+              placeholder={t("street, athens, rain")}
+            />
+          </label>
+          <label className="form-field">
+            <span>{t("Note")}</span>
+            <input
+              value={frame.note ?? ""}
+              onChange={(e) => patchFrame({ note: e.target.value })}
+              placeholder={t("What happened in this frame?")}
+            />
+          </label>
         </div>
       )}
 
       {modal === "dev" && <DevModal roll={roll} onClose={() => setModal("none")} />}
       {modal === "archive" && <ArchiveModal roll={roll} onClose={() => setModal("none")} />}
-      {modal === "import" && <ImportModal roll={roll} onClose={() => setModal("none")} />}
       {modal === "defaults" && <DefaultsModal roll={roll} onClose={() => setModal("none")} />}
       {modal === "edit" && <RollFormModal initial={roll} onClose={() => setModal("none")} />}
-      {lightbox && frame && (
-        <div className="lightbox" onClick={() => { setLightbox(false); setCropMode(false); }}>
-          <div className="lightbox-inner" onClick={(e) => e.stopPropagation()}>
-            {cropMode ? (
-              <>
-                <div
-                  className="crop-stage"
-                  ref={cropStageRef}
-                  onMouseDown={onCropMouseDown}
-                  onMouseMove={onCropMouseMove}
-                  onMouseUp={onCropMouseUp}
-                  onMouseLeave={onCropMouseUp}
-                >
-                  <FrameImage
-                    roll={roll}
-                    frame={{ ...frame, geometry: { ...geometryOf(frame), crop: undefined } }}
-                    maxSide={1600}
-                    variant="lightbox"
-                  />
-                  {cropRect && (
-                    <div
-                      className="crop-rect"
-                      style={{
-                        left: `${cropRect.x * 100}%`,
-                        top: `${cropRect.y * 100}%`,
-                        width: `${cropRect.w * 100}%`,
-                        height: `${cropRect.h * 100}%`,
-                      }}
-                    />
-                  )}
-                </div>
-                <div className="lightbox-bar">
-                  <span className="lightbox-info">{t("Drag a rectangle on the image, then apply.")}</span>
-                  <button className="btn primary" onClick={applyCrop} disabled={!cropRect}>
-                    {t("Apply crop")}
-                  </button>
-                  <button className="btn" onClick={() => { setCropMode(false); setCropRect(null); }}>
-                    {t("Cancel")}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <FrameImage roll={roll} frame={frame} maxSide={1600} variant="lightbox" />
-                <div className="lightbox-bar">
-                  <button
-                    className="btn"
-                    disabled={lightboxIndex <= 0}
-                    onClick={() => setSelectedFrame(roll.frames[lightboxIndex - 1].index)}
-                  >
-                    ←
-                  </button>
-                  <button
-                    className="btn"
-                    title={t("Rotate left")}
-                    onClick={() => rotateFrameBy(frame, -90)}
-                  >
-                    ⟲
-                  </button>
-                  <button
-                    className="btn"
-                    title={t("Rotate right")}
-                    onClick={() => rotateFrameBy(frame, 90)}
-                  >
-                    ⟳
-                  </button>
-                  <button className="btn" title={t("Mirror horizontally")} onClick={() => flipFrame(frame)}>
-                    ⇔
-                  </button>
-                  <button className="btn" onClick={() => setCropMode(true)}>{t("Crop")}</button>
-                  {frame.geometry && (
-                    <button
-                      className="btn"
-                      title={t("Reset rotation, mirror and crop")}
-                      onClick={() => patchFrame({ geometry: undefined })}
-                    >
-                      {t("Reset")}
-                    </button>
-                  )}
-                  <span className="lightbox-info">
-                    {t("Frame")} {frame.index} {t("of")} {roll.frames.length} · <span className="stars">{FrameStarsText(frame.rating)}</span>
-                    {frame.keeper ? ` · ⚑ ${t("Keeper")}` : ""}
-                  </span>
-                  <button className="btn" onClick={() => void bakeFrame(frame)}>{t("Save corrected copy")}</button>
-                  <button
-                    className="btn"
-                    disabled={lightboxIndex >= roll.frames.length - 1}
-                    onClick={() => setSelectedFrame(roll.frames[lightboxIndex + 1].index)}
-                  >
-                    →
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
     </>
   );
 }

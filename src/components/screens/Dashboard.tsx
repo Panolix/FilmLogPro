@@ -30,7 +30,10 @@ export default function Dashboard() {
       .slice(0, 4);
     const alerts = (chemistry?.chemistry ?? [])
       .filter((c) => c.capacityRolls && c.usedRolls >= c.capacityRolls * 0.75)
-      .map((c) => `${c.name} ${tGlobal("at")} ${Math.round((c.usedRolls / (c.capacityRolls ?? 1)) * 100)}% ${tGlobal("capacity")}`);
+      .map((c) => ({
+        id: c.id,
+        text: `${c.name} ${tGlobal("at")} ${Math.round((c.usedRolls / (c.capacityRolls ?? 1)) * 100)}% ${tGlobal("capacity")}`,
+      }));
     return { loaded, awaiting, keeperRate, active, recentKeepers, alerts };
   }, [rolls, chemistry, lang]);
 
@@ -79,8 +82,8 @@ export default function Dashboard() {
           <div className="section-head"><h2>{t("Attention")}</h2></div>
           <div className="row-list">
             {data.alerts.map((alert) => (
-              <div className="row-item" key={alert}>
-                <div className="grow"><div className="title">{alert}</div></div>
+              <div className="row-item" key={alert.id}>
+                <div className="grow"><div className="title">{alert.text}</div></div>
                 <span className="res res-warn">{t("Watch")}</span>
               </div>
             ))}
@@ -134,7 +137,7 @@ export default function Dashboard() {
               >
                 <div className="card-top">
                   <div>
-                    <h3>{t("Frame")} {frame.index} · Roll #{String(roll.number).padStart(3, "0")}</h3>
+                    <h3>{t("Frame")} {frame.index} · {t("Roll")} #{String(roll.number).padStart(3, "0")}</h3>
                     <div className="meta">
                       {stockById(roll.stockRef).name}
                       {frame.tags.length ? ` · ${frame.tags.join(" · ")}` : ""}

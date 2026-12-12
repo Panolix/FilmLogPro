@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../store";
-import { repo } from "../repo";
 import { useT } from "../i18n";
 import { rollStatusText, verdictText } from "../statusLabels";
 import { stockLabel } from "../stocks";
@@ -10,12 +9,6 @@ interface Result {
   id: string;
   title: string;
   sub: string;
-  thumbPath?: string;
-}
-
-function frameAbsPath(scanFolder: string | undefined, fileName: string | undefined): string | undefined {
-  if (!scanFolder || !fileName) return undefined;
-  return `${scanFolder.replace(/[\\/]+$/, "")}/${fileName}`;
 }
 
 function PaletteItem({
@@ -29,22 +22,6 @@ function PaletteItem({
   onHover: () => void;
   onActivate: () => void;
 }) {
-  const [thumb, setThumb] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!result.thumbPath) return;
-    let alive = true;
-    repo
-      .frameThumbnail(result.thumbPath, 96)
-      .then((data) => {
-        if (alive) setThumb(data);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [result.thumbPath]);
-
   const t = useT();
 
   return (
@@ -53,7 +30,6 @@ function PaletteItem({
       onMouseEnter={onHover}
       onClick={onActivate}
     >
-      {thumb && <img className="palette-thumb" src={thumb} alt="" />}
       <span className={`res res-flat palette-kind`}>{t(result.kind)}</span>
       <div className="grow">
         <div className="title">{result.title}</div>
@@ -69,6 +45,7 @@ export default function CommandPalette() {
   const gear = useStore((s) => s.gear);
   const sessions = useStore((s) => s.sessions);
   const openRoll = useStore((s) => s.openRoll);
+  const openFrame = useStore((s) => s.openFrame);
   const setScreen = useStore((s) => s.setScreen);
   const setPaletteOpen = useStore((s) => s.setPaletteOpen);
   const [query, setQuery] = useState("");
@@ -85,7 +62,6 @@ export default function CommandPalette() {
         id: roll.id,
         title: `#${String(roll.number).padStart(3, "0")} — ${stockLabel(roll.stockRef)} @ ${roll.ei}`,
         sub: `${rollStatusText(roll.status)} · ${roll.dateLoaded}${roll.location ? ` · ${roll.location}` : ""}`,
-        thumbPath: frameAbsPath(roll.scanFolder, roll.frames.find((f) => f.fileName)?.fileName),
       });
       for (const frame of roll.frames) {
         if (frame.tags.length || frame.note) {
@@ -94,7 +70,6 @@ export default function CommandPalette() {
             id: `${roll.id}:${frame.index}`,
             title: `#${String(roll.number).padStart(3, "0")} · ${t("Frame")} ${frame.index}`,
             sub: [...frame.tags, frame.note].filter(Boolean).join(" · "),
-            thumbPath: frameAbsPath(roll.scanFolder, frame.fileName),
           });
         }
       }
@@ -123,7 +98,7 @@ export default function CommandPalette() {
         return terms.every((t) => haystack.includes(t));
       })
       .slice(0, 12);
-  }, [query, rolls, gear, sessions, lang]);
+  }, [query, rolls, gear, sessions, lang, t]);
 
   useEffect(() => {
     setCursor(0);
@@ -131,9 +106,12 @@ export default function CommandPalette() {
 
   const activate = (result: Result) => {
     if (result.kind === "roll") openRoll(result.id);
-    if (result.kind === "frame") openRoll(result.id.split(":")[0]);
+    if (result.kind === "frame") {
+      const [rollId, index] = result.id.split(":");
+      openFrame(rollId, Number(index));
+    }
     if (result.kind === "gear") setScreen("gear");
-    if (result.kind === "session") setScreen("devlog");
+    if (result.kind === "session") setScreen("darkroom");
     setPaletteOpen(false);
   };
 
@@ -166,7 +144,7 @@ export default function CommandPalette() {
           {results.length === 0 && <div className="palette-empty">{t("No matches")}</div>}
           {results.map((result, index) => (
             <PaletteItem
-              key={`${t(result.kind)}-${result.id}`}
+              key={`${result.kind}-${result.id}`}
               result={result}
               selected={index === cursor}
               onHover={() => setCursor(index)}

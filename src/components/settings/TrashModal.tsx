@@ -3,6 +3,7 @@ import Modal from "../Modal";
 import { repo } from "../../repo";
 import { useStore } from "../../store";
 import { useT } from "../../i18n";
+import { confirmAction, notify } from "../../feedback";
 
 interface TrashEntry {
   name: string;
@@ -18,7 +19,7 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
     try {
       setItems(await repo.listTrash());
     } catch (error) {
-      window.alert(`${t("Failed to read Trash")}: ${error}`);
+      notify(`${t("Failed to read Trash")}: ${error}`, "danger");
       setItems([]);
     }
   };
@@ -34,36 +35,39 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
       await refresh();
       onChanged?.();
     } catch (error) {
-      window.alert(`${t("Restore failed")}: ${error}`);
+      notify(`${t("Restore failed")}: ${error}`, "danger");
     }
   };
 
   const removeForever = async (entry: TrashEntry) => {
-    if (!window.confirm(`${t("Permanently delete")} ${entry.name}? ${t("This cannot be undone.")}`)) return;
+    const ok = await confirmAction(
+      `${t("Permanently delete")} ${entry.name}? ${t("This cannot be undone.")}`,
+      { confirmLabel: t("Delete forever"), danger: true }
+    );
+    if (!ok) return;
     try {
       await repo.deletePermanent(entry.name);
       await refresh();
       onChanged?.();
     } catch (error) {
-      window.alert(`${t("Delete failed")}: ${error}`);
+      notify(`${t("Delete failed")}: ${error}`, "danger");
     }
   };
 
   const emptyAll = async () => {
     if (!items || items.length === 0) return;
-    if (
-      !window.confirm(
-        `${t("Permanently delete all")} ${items.length} ${items.length === 1 ? t("item") : t("items")} ${t("in the Trash? This cannot be undone.")}`
-      )
-    )
-      return;
+    const ok = await confirmAction(
+      `${t("Permanently delete all")} ${items.length} ${items.length === 1 ? t("item") : t("items")} ${t("in the Trash? This cannot be undone.")}`,
+      { confirmLabel: t("Delete all"), danger: true }
+    );
+    if (!ok) return;
     try {
       const count = await repo.emptyTrash();
       await refresh();
       onChanged?.();
-      window.alert(`${t("Deleted")} ${count} ${count === 1 ? t("item") : t("items")}.`);
+      notify(`${t("Deleted")} ${count} ${count === 1 ? t("item") : t("items")}.`, "success");
     } catch (error) {
-      window.alert(`${t("Empty Trash failed")}: ${error}`);
+      notify(`${t("Empty Trash failed")}: ${error}`, "danger");
     }
   };
 

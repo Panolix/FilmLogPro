@@ -14,24 +14,26 @@ Fully standalone: your vault, your machine, plain JSON files.
 
 You finish a roll, get scans back weeks later, and have no idea what you did. FilmLogPro is the
 **desktop-side** workflow: log the roll when you load it, log the development when the tank is
-agitating, import your scans when they come back, rate and flag keepers, archive the negatives —
+agitating, link the folder where your scans live, rate and flag keepers, archive the negatives —
 and let the app learn your personal development times from your own verdicts.
 
 Field frame-by-frame logging is deliberately out of scope (that's the mobile apps' game);
-FilmLogPro owns the post-scan archive workflow.
+FilmLogPro owns the post-scan archive workflow and leaves image editing to Lightroom and friends.
 
 ## Features
 
 - **Vault system (local-first)** — choose a folder, everything is stored as plain JSON files
   (`Rolls\`, `Dev Sessions\`, `gear.json`, `chemistry.json`). No accounts, no cloud, fully
-  portable. Scans are **referenced in place**, never copied. A hidden `.filmlogpro\` folder holds
-  rolling backups, the thumbnail cache, pre-delete snapshots and any file that could not be read
-  (quarantined instead of blocking the vault from opening).
+  portable. Scans are **referenced in place**, never copied: link a roll to its scan folder and
+  reveal it in Explorer/Finder when you need it. A hidden `.filmlogpro\` folder holds rolling
+  backups, pre-delete snapshots and any file that could not be read (quarantined instead of
+  blocking the vault from opening).
 - **Gear** — cameras & lenses with condition, serials, and a maintenance log (CLA, light seals,
   shutter tests, batteries).
 - **Rolls** — one file per roll, lifecycle-driven: `loaded → shot → developed → scanned → archived`.
-  Contact-sheet filmstrip with real scan thumbnails, per-frame ★ ratings, ⚑ keepers, tags, notes.
-  Archive location (binder/page) so you can find the negatives again.
+  Frame log with per-frame ★ ratings, ⚑ keepers, tags, notes and exposure overrides, plus a linked
+  scan folder and optional XMP sidecars for Lightroom. Archive location (binder/page) so you can
+  find the negatives again.
 - **Dev log** — sessions (a tank can hold several rolls), lab drop-offs tracked too, and a
   **calibration table**: the chart says 16:00, your negatives say otherwise — FilmLogPro shows your
   adjusted time per film/developer combo, built from your own result verdicts. Suggestions only,
@@ -69,11 +71,12 @@ via `scripts/sync-version.mjs`.
 ```
 FilmLogPro/
 ├── src/                  # React + TypeScript frontend
-│   ├── components/       # screens & modals (gear, rolls, devlog, chemistry, stats, settings)
+│   ├── components/       # screens & modals (gear, rolls, darkroom, stats, settings)
 │   ├── store.ts          # zustand store — all app state & actions
 │   ├── repo.ts           # typed wrappers over Rust vault commands
+│   ├── feedback.ts       # in-app toast + confirmation queue
 │   ├── stocks.ts         # built-in film stock definitions
-│   └── App.css           # design system (black + film-amber, Inter)
+│   └── App.css           # design system (near-black + film-amber, Inter)
 ├── src-tauri/            # Rust backend (Tauri 2)
 │   └── src/lib.rs        # vault commands (path-confined JSON IO, trash, backup, export)
 ├── mockups/              # approved HTML design mockups

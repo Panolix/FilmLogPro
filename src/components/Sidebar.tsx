@@ -1,7 +1,6 @@
 import type { ReactElement } from "react";
 import type { Screen } from "../types";
 import {
-  IconChemistry,
   IconDashboard,
   IconDevLog,
   IconGear,
@@ -23,6 +22,7 @@ export default function Sidebar() {
   const t = useT();
   const screen = useStore((s) => s.screen);
   const setScreen = useStore((s) => s.setScreen);
+  const closeRoll = useStore((s) => s.closeRoll);
   const vaultInfo = useStore((s) => s.vaultInfo);
   const gear = useStore((s) => s.gear);
   const rolls = useStore((s) => s.rolls);
@@ -38,8 +38,7 @@ export default function Sidebar() {
   ];
 
   const workflow: NavItem[] = [
-    { id: "devlog", label: t("Dev log"), icon: <IconDevLog />, count: sessions?.length },
-    { id: "chemistry", label: t("Chemistry"), icon: <IconChemistry /> },
+    { id: "darkroom", label: t("Darkroom"), icon: <IconDevLog />, count: sessions?.length },
   ];
 
   const renderItems = (items: NavItem[]) =>
@@ -47,7 +46,10 @@ export default function Sidebar() {
       <button
         key={item.id}
         className={`nav-link${screen === item.id ? " active" : ""}`}
-        onClick={() => setScreen(item.id)}
+        onClick={() => {
+          if (item.id === "rolls") closeRoll();
+          setScreen(item.id);
+        }}
       >
         {item.icon}
         <span>{item.label}</span>

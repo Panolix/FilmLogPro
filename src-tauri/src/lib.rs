@@ -66,11 +66,6 @@ where
     }
 }
 
-fn vault_root(state: &VaultState) -> Result<PathBuf, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
-    guard.clone().ok_or_else(|| "No vault selected".to_string())
-}
-
 fn init_vault_at(root: &Path) -> Result<VaultInfo, String> {
     if !root.is_dir() {
         return Err(format!("Not a directory: {}", root.display()));
@@ -325,102 +320,6 @@ fn copy_json_dir(src_dir: &Path, dest_dir: &Path) -> Result<u32, String> {
     Ok(copied)
 }
 
-fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    let mut ai = a.chars().peekable();
-    let mut bi = b.chars().peekable();
-    loop {
-        match (ai.peek().copied(), bi.peek().copied()) {
-            (None, None) => return std::cmp::Ordering::Equal,
-            (None, Some(_)) => return std::cmp::Ordering::Less,
-            (Some(_), None) => return std::cmp::Ordering::Greater,
-            (Some(ca), Some(cb)) => {
-                if ca.is_ascii_digit() && cb.is_ascii_digit() {
-                    let mut na: u128 = 0;
-                    let mut nb: u128 = 0;
-                    while let Some(c) = ai.peek().copied() {
-                        if !c.is_ascii_digit() {
-                            break;
-                        }
-                        na = na
-                            .saturating_mul(10)
-                            .saturating_add((c as u8 - b'0') as u128);
-                        ai.next();
-                    }
-                    while let Some(c) = bi.peek().copied() {
-                        if !c.is_ascii_digit() {
-                            break;
-                        }
-                        nb = nb
-                            .saturating_mul(10)
-                            .saturating_add((c as u8 - b'0') as u128);
-                        bi.next();
-                    }
-                    match na.cmp(&nb) {
-                        std::cmp::Ordering::Equal => continue,
-                        other => return other,
-                    }
-                } else {
-                    match ca.cmp(&cb) {
-                        std::cmp::Ordering::Equal => {
-                            ai.next();
-                            bi.next();
-                        }
-                        other => return other,
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn list_scan_files_at(dir: &Path) -> Result<Vec<String>, String> {
-    if !dir.is_dir() {
-        return Err(format!("Not a directory: {}", dir.display()));
-    }
-    let mut files = Vec::new();
-    let entries = fs::read_dir(dir).map_err(|e| format!("Failed to read folder: {}", e))?;
-    for entry in entries.flatten() {
-        let p = entry.path();
-        if !p.is_file() {
-            continue;
-        }
-        let ext = p
-            .extension()
-            .map(|e| e.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        if matches!(
-            ext.as_str(),
-            "jpg"
-                | "jpeg"
-                | "jpe"
-                | "png"
-                | "tif"
-                | "tiff"
-                | "dng"
-                | "cr2"
-                | "cr3"
-                | "nef"
-                | "arw"
-                | "raf"
-                | "orf"
-                | "rw2"
-                | "heic"
-                | "heif"
-        ) {
-            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-                files.push(name.to_string());
-            }
-        }
-    }
-    files.sort_by(|a, b| natural_cmp(a, b));
-    Ok(files)
-}
-
-#[tauri::command]
-fn list_scan_files(path: String) -> Result<Vec<String>, String> {
-    list_scan_files_at(&PathBuf::from(&path))
-}
-
 const MAX_BACKUPS: usize = 10;
 const MAX_SNAPSHOTS: usize = 100;
 
@@ -519,340 +418,18 @@ fn backup_vault(state: State<'_, VaultState>) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn copy_scans_to_vault(
-    source_dir: String,
-    file_names: Vec<String>,
-    sub_folder: String,
-    state: State<'_, VaultState>,
-) -> Result<String, String> {
-    with_vault(&state, |root| {
-        let src = PathBuf::from(&source_dir);
-        if !src.is_dir() {
-            return Err(format!("Not a directory: {}", source_dir));
-        }
-        let dest = safe_join(root, &format!("Scans/{}", sub_folder))?;
-        fs::create_dir_all(&dest).map_err(|e| format!("Failed to create scan folder: {}", e))?;
-        let mut copied = 0;
-        for name in &file_names {
-            if name.contains('/') || name.contains('\\') || name.contains("..") {
-                return Err(format!("Invalid file name: {}", name));
-            }
-            let from = src.join(name);
-            if !from.is_file() {
-                continue;
-            }
-            fs::copy(&from, dest.join(name))
-                .map_err(|e| format!("Failed to copy {}: {}", name, e))?;
-            copied += 1;
-        }
-        if copied == 0 {
-            return Err("No files were copied".to_string());
-        }
-        Ok(dest.to_string_lossy().to_string())
-    })
-}
-
-#[derive(Deserialize)]
-struct CropRect {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-}
-
-fn fnv1a_hex(input: &str) -> String {
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in input.as_bytes() {
-        hash ^= *byte as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    format!("{:016x}", hash)
-}
-
-fn jpeg_end_index(data: &[u8]) -> Option<usize> {
-    let mut i = 0;
-    while i + 1 < data.len() {
-        if data[i] == 0xFF && data[i + 1] == 0xD9 {
-            return Some(i + 2);
-        }
-        i += 1;
-    }
-    None
-}
-
-fn extract_embedded_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
-    let mut best: Option<(usize, usize)> = None;
-    let mut i = 0;
-    while i + 1 < bytes.len() {
-        if bytes[i] == 0xFF && bytes[i + 1] == 0xD8 {
-            if let Some(len) = jpeg_end_index(&bytes[i + 2..]) {
-                let end = i + 2 + len;
-                if best.map(|(s, e)| end - i > e - s).unwrap_or(true) {
-                    best = Some((i, end));
-                }
-                i = end;
-                continue;
-            }
-        }
-        i += 1;
-    }
-    best.map(|(start, end)| bytes[start..end].to_vec())
-}
-
-fn file_label(path: &Path) -> String {
-    path.file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| path.to_string_lossy().to_string())
-}
-
-fn decode_image(path: &Path) -> Result<image::DynamicImage, String> {
-    if let Ok(img) = image::open(path) {
-        return Ok(img);
-    }
-    let bytes =
-        fs::read(path).map_err(|e| format!("Failed to read {}: {}", file_label(path), e))?;
-    let embedded = extract_embedded_jpeg(&bytes).ok_or_else(|| {
-        format!(
-            "Cannot decode {} (no embedded JPEG preview found)",
-            file_label(path)
-        )
-    })?;
-    image::load_from_memory(&embedded).map_err(|e| {
-        format!(
-            "Cannot decode embedded preview in {}: {}",
-            file_label(path),
-            e
-        )
-    })
-}
-
-const MAX_THUMBS: usize = 5000;
-
-fn prune_thumbs_to(cache_dir: &Path, max: usize) -> Result<u32, String> {
-    let entries = match fs::read_dir(cache_dir) {
-        Ok(entries) => entries,
-        Err(_) => return Ok(0),
-    };
-    let mut files: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let mtime = entry
-            .metadata()
-            .and_then(|m| m.modified())
-            .unwrap_or(std::time::UNIX_EPOCH);
-        files.push((mtime, path));
-    }
-    if files.len() <= max {
-        return Ok(0);
-    }
-    files.sort_by_key(|file| file.0);
-    let target = (max * 4) / 5;
-    let remove_count = files.len().saturating_sub(target);
-    let mut removed = 0;
-    for (_, path) in files.into_iter().take(remove_count) {
-        if fs::remove_file(&path).is_ok() {
-            removed += 1;
-        }
-    }
-    Ok(removed)
-}
-
-fn frame_thumb_at(
-    root: &Path,
-    path: &str,
-    max_side: u32,
-    rotate: i32,
-    flip_h: bool,
-    crop: Option<CropRect>,
-) -> Result<String, String> {
-    let file = PathBuf::from(path);
-    if !file.is_file() {
-        return Err(format!("Not a file: {}", path));
-    }
-    let meta = fs::metadata(&file).map_err(|e| format!("Failed to stat file: {}", e))?;
-    let mtime = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let crop_key = crop
-        .as_ref()
-        .map(|c| format!("|{:.4},{:.4},{:.4},{:.4}", c.x, c.y, c.w, c.h))
-        .unwrap_or_default();
-    let key = format!(
-        "{}|{}|{}|{}|{}|{}{}",
-        path,
-        meta.len(),
-        mtime,
-        max_side,
-        rotate,
-        flip_h,
-        crop_key
-    );
-    let cache_dir = root.join(".filmlogpro").join("thumbs");
-    let cache_file = cache_dir.join(format!("{}.jpg", fnv1a_hex(&key)));
-    if cache_file.is_file() {
-        let bytes = fs::read(&cache_file).map_err(|e| format!("Failed to read cache: {}", e))?;
-        use base64::Engine as _;
-        return Ok(format!(
-            "data:image/jpeg;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(bytes)
-        ));
-    }
-    let img = decode_image(&file)?;
-    let rotated = match rotate {
-        90 => img.rotate90(),
-        180 => img.rotate180(),
-        270 => img.rotate270(),
-        _ => img,
-    };
-    let mut oriented = if flip_h { rotated.fliph() } else { rotated };
-    let oriented = if let Some(c) = crop {
-        let (w, h) = (oriented.width(), oriented.height());
-        let cx = (c.x.clamp(0.0, 1.0) * w as f64).round() as u32;
-        let cy = (c.y.clamp(0.0, 1.0) * h as f64).round() as u32;
-        let cw = ((c.w.clamp(0.0, 1.0)) * w as f64).round() as u32;
-        let ch = ((c.h.clamp(0.0, 1.0)) * h as f64).round() as u32;
-        let cw = cw.min(w.saturating_sub(cx)).max(1);
-        let ch = ch.min(h.saturating_sub(cy)).max(1);
-        let sub = image::imageops::crop(&mut oriented, cx, cy, cw, ch);
-        image::DynamicImage::ImageRgba8(sub.to_image())
-    } else {
-        oriented
-    };
-    let (w, h) = (oriented.width(), oriented.height());
-    let scale = if w > h {
-        max_side as f32 / w as f32
-    } else {
-        max_side as f32 / h as f32
-    };
-    let thumb = if scale < 1.0 {
-        oriented.resize(
-            ((w as f32 * scale).max(1.0)) as u32,
-            ((h as f32 * scale).max(1.0)) as u32,
-            image::imageops::FilterType::Triangle,
-        )
-    } else {
-        oriented
-    };
-    let mut jpeg = Vec::new();
-    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85);
-    thumb
-        .to_rgb8()
-        .write_with_encoder(encoder)
-        .map_err(|e| format!("Failed to encode thumbnail: {}", e))?;
-    fs::create_dir_all(&cache_dir).ok();
-    if fs::write(&cache_file, &jpeg).is_ok() {
-        prune_thumbs_to(&cache_dir, MAX_THUMBS).ok();
-    }
-    use base64::Engine as _;
-    Ok(format!(
-        "data:image/jpeg;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(jpeg)
-    ))
-}
-
-fn bake_corrected_at(
-    source_path: &str,
-    dest_path: &str,
-    rotate: i32,
-    flip_h: bool,
-    crop: Option<CropRect>,
-) -> Result<(), String> {
-    let src = PathBuf::from(source_path);
-    if !src.is_file() {
-        return Err(format!("Not a file: {}", source_path));
-    }
-    let dest = PathBuf::from(dest_path);
-    if dest
-        .extension()
-        .map(|e| e.to_string_lossy().to_lowercase() != "jpg")
-        .unwrap_or(true)
-    {
-        return Err("Destination must be a .jpg file".to_string());
-    }
-    if dest.exists() && src.canonicalize().ok() == dest.canonicalize().ok() {
-        return Err("Destination must differ from the source scan".to_string());
-    }
-    let img = decode_image(&src)?;
-    let rotated = match rotate {
-        90 => img.rotate90(),
-        180 => img.rotate180(),
-        270 => img.rotate270(),
-        _ => img,
-    };
-    let mut oriented = if flip_h { rotated.fliph() } else { rotated };
-    let oriented = if let Some(c) = crop {
-        let (w, h) = (oriented.width(), oriented.height());
-        let cx = (c.x.clamp(0.0, 1.0) * w as f64).round() as u32;
-        let cy = (c.y.clamp(0.0, 1.0) * h as f64).round() as u32;
-        let cw = ((c.w.clamp(0.0, 1.0)) * w as f64).round() as u32;
-        let ch = ((c.h.clamp(0.0, 1.0)) * h as f64).round() as u32;
-        let cw = cw.min(w.saturating_sub(cx)).max(1);
-        let ch = ch.min(h.saturating_sub(cy)).max(1);
-        let sub = image::imageops::crop(&mut oriented, cx, cy, cw, ch);
-        image::DynamicImage::ImageRgba8(sub.to_image())
-    } else {
-        oriented
-    };
-    let mut jpeg = Vec::new();
-    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 92);
-    oriented
-        .to_rgb8()
-        .write_with_encoder(encoder)
-        .map_err(|e| format!("Failed to encode: {}", e))?;
-    fs::write(&dest, jpeg).map_err(|e| format!("Failed to write file: {}", e))
-}
-
-#[tauri::command]
-async fn frame_thumbnail(
-    path: String,
-    max_side: u32,
-    rotate: Option<i32>,
-    flip_h: Option<bool>,
-    crop: Option<CropRect>,
-    state: State<'_, VaultState>,
-) -> Result<String, String> {
-    let root = vault_root(&state)?;
-    frame_thumb_at(
-        &root,
-        &path,
-        max_side,
-        rotate.unwrap_or(0),
-        flip_h.unwrap_or(false),
-        crop,
-    )
-}
-
-#[tauri::command]
-async fn bake_corrected(
-    source_path: String,
-    dest_path: String,
-    rotate: Option<i32>,
-    flip_h: Option<bool>,
-    crop: Option<CropRect>,
-) -> Result<(), String> {
-    bake_corrected_at(
-        &source_path,
-        &dest_path,
-        rotate.unwrap_or(0),
-        flip_h.unwrap_or(false),
-        crop,
-    )
-}
-
-#[tauri::command]
 fn import_bundle(path: String, state: State<'_, VaultState>) -> Result<u32, String> {
     with_vault(&state, |root| import_bundle_at(root, &path))
 }
 
 fn import_bundle_at(root: &Path, bundle_path: &str) -> Result<u32, String> {
     ensure_extension(&PathBuf::from(bundle_path), &["json"])?;
-    backup_vault_at(root)?;
+    let json_count = count_json_files(root)
+        + count_json_files(&root.join("Rolls"))
+        + count_json_files(&root.join("Dev Sessions"));
+    if json_count > 0 {
+        backup_vault_at(root)?;
+    }
     let raw =
         fs::read_to_string(bundle_path).map_err(|e| format!("Failed to read bundle: {}", e))?;
     let bundle: serde_json::Value =
@@ -883,27 +460,17 @@ fn import_bundle_at(root: &Path, bundle_path: &str) -> Result<u32, String> {
             }
         }
     }
-    fs::write(
-        root.join(GEAR_FILE),
-        serde_json::to_string_pretty(gear).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| format!("Failed to write gear: {}", e))?;
-    fs::write(
-        root.join(CHEMISTRY_FILE),
-        serde_json::to_string_pretty(chemistry).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| format!("Failed to write chemistry: {}", e))?;
+    write_json_at(root, GEAR_FILE, gear).map_err(|e| format!("Failed to write gear: {}", e))?;
+    write_json_at(root, CHEMISTRY_FILE, chemistry)
+        .map_err(|e| format!("Failed to write chemistry: {}", e))?;
     let mut count = 0;
     for roll in rolls {
         let id = roll.get("id").and_then(|i| i.as_str()).unwrap_or("");
         if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
             continue;
         }
-        fs::write(
-            root.join("Rolls").join(format!("{}.json", id)),
-            serde_json::to_string_pretty(roll).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| format!("Failed to write roll: {}", e))?;
+        write_json_at(root, &format!("Rolls/{}.json", id), roll)
+            .map_err(|e| format!("Failed to write roll: {}", e))?;
         count += 1;
     }
     for session in sessions {
@@ -911,11 +478,8 @@ fn import_bundle_at(root: &Path, bundle_path: &str) -> Result<u32, String> {
         if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
             continue;
         }
-        fs::write(
-            root.join("Dev Sessions").join(format!("{}.json", id)),
-            serde_json::to_string_pretty(session).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| format!("Failed to write session: {}", e))?;
+        write_json_at(root, &format!("Dev Sessions/{}.json", id), session)
+            .map_err(|e| format!("Failed to write session: {}", e))?;
         count += 1;
     }
     Ok(count)
@@ -942,20 +506,6 @@ fn save_text_file(path: String, contents: String) -> Result<(), String> {
         return Err(format!("Folder does not exist: {}", path));
     }
     fs::write(&target, contents).map_err(|e| format!("Failed to write file: {}", e))
-}
-
-#[tauri::command]
-fn save_base64_file(path: String, data: String) -> Result<(), String> {
-    let target = PathBuf::from(&path);
-    ensure_extension(&target, &["pdf", "jpg", "jpeg", "png"])?;
-    if target.parent().map(|p| !p.is_dir()).unwrap_or(true) {
-        return Err(format!("Folder does not exist: {}", path));
-    }
-    use base64::Engine as _;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(&data)
-        .map_err(|e| format!("Invalid base64 data: {}", e))?;
-    fs::write(&target, bytes).map_err(|e| format!("Failed to write file: {}", e))
 }
 
 #[tauri::command]
@@ -1183,10 +733,7 @@ pub fn run() {
             list_json,
             trash_file,
             backup_vault,
-            list_scan_files,
             save_text_file,
-            save_base64_file,
-            frame_thumbnail,
             export_bundle,
             list_trash,
             restore_from_trash,
@@ -1194,9 +741,7 @@ pub fn run() {
             empty_trash,
             list_backups,
             restore_backup,
-            copy_scans_to_vault,
             write_xmp_sidecars,
-            bake_corrected,
             import_bundle,
             quarantine_file,
             finish_exit
@@ -1386,107 +931,6 @@ mod tests {
     }
 
     #[test]
-    fn scan_filter_lists_only_images() {
-        let root = temp_root("scan");
-        let dir = root.join("scans");
-        fs::create_dir_all(&dir).unwrap();
-        for name in [
-            "a.tif",
-            "b.JPG",
-            "c.png",
-            "d.txt",
-            "e.xmp",
-            "f.dng",
-            "g.webp",
-            "img10.jpg",
-            "img9.jpg",
-        ] {
-            fs::write(dir.join(name), "x").unwrap();
-        }
-        let files = list_scan_files_at(&dir).unwrap();
-        assert_eq!(
-            files,
-            vec!["a.tif", "b.JPG", "c.png", "f.dng", "img9.jpg", "img10.jpg"]
-        );
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn frame_thumb_generates_caches_and_rejects_garbage() {
-        let root = temp_root("thumb");
-        init_vault_at(&root).unwrap();
-        let dir = root.join("scans");
-        fs::create_dir_all(&dir).unwrap();
-        let img = image::DynamicImage::new_rgb8(32, 20);
-        let mut png = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
-        fs::write(dir.join("f.png"), png).unwrap();
-        let abs = dir.join("f.png").to_string_lossy().to_string();
-        let first = frame_thumb_at(&root, &abs, 64, 0, false, None).unwrap();
-        assert!(first.starts_with("data:image/jpeg;base64,"));
-        let cache = root.join(".filmlogpro").join("thumbs");
-        assert_eq!(fs::read_dir(&cache).unwrap().count(), 1);
-        let second = frame_thumb_at(&root, &abs, 64, 0, false, None).unwrap();
-        assert_eq!(first, second);
-        let rotated = frame_thumb_at(&root, &abs, 64, 90, true, None).unwrap();
-        assert_ne!(first, rotated);
-        fs::write(dir.join("broken.tif"), b"not a real tiff").unwrap();
-        assert!(frame_thumb_at(
-            &root,
-            &dir.join("broken.tif").to_string_lossy(),
-            64,
-            0,
-            false,
-            None
-        )
-        .is_err());
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn bake_corrected_writes_jpeg() {
-        let root = temp_root("bake");
-        init_vault_at(&root).unwrap();
-        let dir = root.join("scans");
-        fs::create_dir_all(&dir).unwrap();
-        let img = image::DynamicImage::new_rgb8(40, 30);
-        let mut png = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
-        fs::write(dir.join("f.png"), png).unwrap();
-        let dest = dir.join("f-corrected.jpg").to_string_lossy().to_string();
-        bake_corrected_at(
-            &dir.join("f.png").to_string_lossy(),
-            &dest,
-            90,
-            false,
-            Some(CropRect {
-                x: 0.0,
-                y: 0.0,
-                w: 0.5,
-                h: 0.5,
-            }),
-        )
-        .unwrap();
-        let baked = image::open(&dest).unwrap();
-        assert_eq!(baked.width(), 15);
-        assert_eq!(baked.height(), 20);
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    fn jpeg_bytes(w: u32, h: u32) -> Vec<u8> {
-        let img = image::DynamicImage::new_rgb8(w, h);
-        let mut out = Vec::new();
-        img.write_to(
-            &mut std::io::Cursor::new(&mut out),
-            image::ImageFormat::Jpeg,
-        )
-        .unwrap();
-        out
-    }
-
-    #[test]
     fn write_json_leaves_no_temp_files() {
         let root = temp_root("tmpclean");
         init_vault_at(&root).unwrap();
@@ -1501,60 +945,6 @@ mod tests {
         assert_eq!(entries, vec!["r1.json".to_string()]);
         let value = read_json_at(&root, "Rolls/r1.json").unwrap();
         assert_eq!(value["n"], 4);
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn extract_embedded_jpeg_picks_largest() {
-        let small = jpeg_bytes(8, 8);
-        let big = jpeg_bytes(64, 64);
-        let mut blob = b"FAKEHEADER".to_vec();
-        blob.extend_from_slice(&small);
-        blob.extend_from_slice(b"MIDDLE");
-        blob.extend_from_slice(&big);
-        blob.extend_from_slice(b"TAIL");
-        let found = extract_embedded_jpeg(&blob).unwrap();
-        assert_eq!(found, big);
-        assert_eq!(extract_embedded_jpeg(b"no jpeg here"), None);
-    }
-
-    #[test]
-    fn decode_image_uses_embedded_preview() {
-        let root = temp_root("rawpreview");
-        init_vault_at(&root).unwrap();
-        let dir = root.join("scans");
-        fs::create_dir_all(&dir).unwrap();
-        let mut blob = b"II*\0FAKEDNG".to_vec();
-        blob.extend_from_slice(&jpeg_bytes(64, 48));
-        let raw = dir.join("shot.dng");
-        fs::write(&raw, &blob).unwrap();
-        let img = decode_image(&raw).unwrap();
-        assert_eq!(img.width(), 64);
-        assert_eq!(img.height(), 48);
-        let thumb = frame_thumb_at(&root, &raw.to_string_lossy(), 32, 0, false, None).unwrap();
-        assert!(thumb.starts_with("data:image/jpeg;base64,"));
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn thumb_cache_key_tracks_mtime() {
-        let root = temp_root("thumbmtime");
-        init_vault_at(&root).unwrap();
-        let dir = root.join("scans");
-        fs::create_dir_all(&dir).unwrap();
-        let img = image::DynamicImage::new_rgb8(24, 24);
-        let mut png = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
-        let file = dir.join("f.png");
-        fs::write(&file, &png).unwrap();
-        let abs = file.to_string_lossy().to_string();
-        frame_thumb_at(&root, &abs, 64, 0, false, None).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        fs::write(&file, &png).unwrap();
-        frame_thumb_at(&root, &abs, 64, 0, false, None).unwrap();
-        let cache = root.join(".filmlogpro").join("thumbs");
-        assert_eq!(fs::read_dir(&cache).unwrap().count(), 2);
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1595,20 +985,26 @@ mod tests {
     }
 
     #[test]
-    fn prune_thumbs_removes_oldest() {
-        let root = temp_root("prunethumbs");
-        init_vault_at(&root).unwrap();
-        let cache = root.join(".filmlogpro").join("thumbs");
-        fs::create_dir_all(&cache).unwrap();
-        for n in 0..20 {
-            fs::write(cache.join(format!("{}.jpg", n)), "x").unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let removed = prune_thumbs_to(&cache, 10).unwrap();
-        assert_eq!(removed, 12);
-        assert_eq!(fs::read_dir(&cache).unwrap().count(), 8);
-        assert!(cache.join("19.jpg").is_file());
-        assert!(!cache.join("0.jpg").exists());
+    fn import_bundle_works_with_empty_vault() {
+        let root = temp_root("bundleempty");
+        fs::create_dir_all(root.join("Rolls")).unwrap();
+        fs::create_dir_all(root.join("Dev Sessions")).unwrap();
+        let bundle_path = root.join("bundle.json");
+        fs::write(
+            &bundle_path,
+            serde_json::json!({
+                "gear": { "cameras": [], "lenses": [], "maintenance": [] },
+                "chemistry": { "filmStock": [], "chemistry": [], "shoppingList": [] },
+                "rolls": [],
+                "sessions": []
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let count = import_bundle_at(&root, &bundle_path.to_string_lossy()).unwrap();
+        assert_eq!(count, 0);
+        assert!(root.join(GEAR_FILE).is_file());
+        assert!(root.join(CHEMISTRY_FILE).is_file());
         fs::remove_dir_all(&root).unwrap();
     }
 

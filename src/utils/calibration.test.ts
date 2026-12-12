@@ -75,6 +75,12 @@ describe("formatTime", () => {
   it("renders a placeholder for null", () => {
     expect(formatTime(null)).toBe("—");
   });
+
+  it("rounds seconds once so it never shows 60 seconds", () => {
+    expect(formatTime(119.6)).toBe("2:00");
+    expect(formatTime(59.6)).toBe("1:00");
+    expect(formatTime(90.4)).toBe("1:30");
+  });
 });
 
 describe("formatDelta", () => {

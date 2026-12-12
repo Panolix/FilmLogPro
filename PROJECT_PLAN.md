@@ -1,7 +1,7 @@
 # FilmLogPro — Project Plan & Savelog
 
 > Living document. Updated at every step. Sections: Vision / Architecture / Data model / Phases / Status log.
-> Last updated: 2026-10-27 (Phase 20 — data safety & hardening pass; Phase 19 cleanup)
+> Last updated: 2026-12-12 (v0.6.0 audit release — mini-DAM removed, reliability + design tokens)
 
 ---
 
@@ -26,7 +26,7 @@ and stats that close the loop (cost per keeper, keeper rate).
 | Shell     | Tauri 2 (Rust backend)                           | TeacherPro, DarkroomPro |
 | Frontend  | React 19 + TypeScript + Vite                     | TeacherPro    |
 | State     | zustand                                          | TeacherPro    |
-| Styling   | Vanilla CSS design system (black + film-amber #ffb366, Inter variable) | DarkroomPro / mockups |
+| Styling   | Vanilla CSS design system (near-black + film-amber #ffb366, Inter variable) | DarkroomPro / mockups |
 | Data      | Local Vault folder of JSON files                 | TeacherPro vault pattern |
 | Icons     | Lucide-style inline SVG (no icon font)           | —             |
 | Releases  | Tag-driven GitHub Actions → Win/macOS/Linux      | TeacherPro release.yml |
@@ -42,7 +42,7 @@ via `tauri-action` matrix — same as TeacherPro's release workflow.
 ├── Dev Sessions\<sessionId>.json one file per development session
 ├── gear.json                    { cameras, lenses, maintenance }
 ├── chemistry.json               { filmStock, chemistry, shoppingList }
-├── Exports\                     contact sheets, CSV, year reports
+├── Exports\                     exported bundles, CSV, year reports
 ├── Trash\                       safe-deleted files, restorable
 └── .filmlogpro\                 backups + vault-side settings mirror
 ```
@@ -317,7 +317,27 @@ Rules (carried over from TeacherPro experience):
 
 ## 6. Status log
 
-### 2026-10-10 — Phase 1 complete — scaffold builds green
+### 2026-12-12 - v0.6.0 audit release: strip mini-DAM, reliability & design tokens
+- Removed the scan/RAW thumbnail, crop/rotate/bake and contact-sheet PDF subsystem together with
+  `image`, `base64` and `jspdf`; rolls now use a lightweight scan-folder link + Reveal button.
+  XMP sidecar export is kept for Lightroom metadata sync.
+- Data safety: in-flight guard in the JSON write queue; quarantine only on corrupt JSON (transient
+  I/O errors now fail loudly); parallel session roll updates; deleting a camera/lens clears its
+  dangling references on rolls; empty-vault bundle import skips the backup; bundle import writes
+  through the atomic JSON writer; `formatTime` no longer renders `1:60`.
+- UI reliability: boot gate before Welcome, React Error Boundary, in-app toast queue and
+  confirmation modal replacing all `window.alert` / `window.confirm` calls, command-palette frame
+  focus, Rolls navigation reset, Dashboard alert keys and i18n fix.
+- IA: Dev log + Chemistry merged into a single **Darkroom** screen with Sessions / Chemistry /
+  Film stock tabs (sidebar down to 6 items); Settings trimmed (no density or scan-import mode).
+- Design: near-black palette, WCAG-safe `--faint`, 7-step type scale, negative heading tracking,
+  sticky topbar edge, ghost/active button states, 120 ms modal/palette motion with reduced-motion
+  support, accent-aware `color-mix` borders with fallbacks.
+- Verification: frontend 21 tests, Rust 14 tests, `tsc`/Vite build, `cargo fmt` and
+  `cargo clippy -D warnings` all green.
+- Version bumped to **0.6.0**; release notes in `RELEASE_NOTES_v0.6.0.md`.
+
+### 2026-10-10 - Phase 1 complete - scaffold builds green
 - Studied TeacherPro (stack, vault pattern, capabilities, release.yml) and DarkroomPro (CSS design
   language, bundled Inter); scaffolded the full Tauri 2 + React + TS project; vault commands in
   Rust; welcome → vault picker → shell; design system CSS ported from the approved mockups.

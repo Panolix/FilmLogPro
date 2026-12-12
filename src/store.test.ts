@@ -160,8 +160,7 @@ describe("deleteSession", () => {
 });
 
 describe("deleteRoll", () => {
-  it("removes dangling references from dev sessions", async () => {
-    useStore.setState({
+  it("removes dangling references from dev sessions", async () => {    useStore.setState({
       rolls: [roll({ id: "r1", number: 1 }), roll({ id: "r2", number: 2 })],
       sessions: [
         session({
@@ -184,5 +183,41 @@ describe("deleteRoll", () => {
       "Dev Sessions/s1.json",
       expect.objectContaining({ id: "s1" })
     );
+  });
+});
+
+describe("deleteCamera and deleteLens", () => {
+  it("clears dangling gear references on rolls", async () => {
+    useStore.setState({
+      gear: {
+        cameras: [
+          {
+            id: "c1",
+            name: "OM-1",
+            brand: "Olympus",
+            format: "135",
+            mount: "OM",
+            condition: "Good",
+          },
+        ],
+        lenses: [
+          {
+            id: "l1",
+            designation: "50mm f/1.8",
+            mount: "OM",
+            maxAperture: "f/1.8",
+            condition: "Good",
+          },
+        ],
+        maintenance: [],
+      },
+      rolls: [roll({ id: "r1", number: 1, cameraId: "c1", lensId: "l1" })],
+    });
+
+    await useStore.getState().deleteCamera("c1");
+    expect(useStore.getState().rolls?.[0].cameraId).toBeUndefined();
+
+    await useStore.getState().deleteLens("l1");
+    expect(useStore.getState().rolls?.[0].lensId).toBeUndefined();
   });
 });

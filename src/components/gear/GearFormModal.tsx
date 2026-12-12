@@ -3,6 +3,7 @@ import Modal from "../Modal";
 import { useT } from "../../i18n";
 import { useStore } from "../../store";
 import { conditionText } from "../../statusLabels";
+import { notify } from "../../feedback";
 import type { Camera, Lens } from "../../types";
 
 const CONDITIONS = ["Excellent", "Good", "Fair", "Poor"];
@@ -78,7 +79,7 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
       }
       onClose();
     } catch (error) {
-      window.alert(`${t("Failed to save")}: ${error}`);
+      notify(`${t("Failed to save")}: ${error}`, "danger");
     } finally {
       setSaving(false);
     }
