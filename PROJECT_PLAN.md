@@ -1,7 +1,7 @@
 # FilmLogPro — Project Plan & Savelog
 
 > Living document. Updated at every step. Sections: Vision / Architecture / Data model / Phases / Status log.
-> Last updated: 2026-12-12 (v0.6.0 audit release — mini-DAM removed, reliability + design tokens)
+> Last updated: 2026-12-12 (v1.0.0 stable release — audit + UI polish)
 
 ---
 
@@ -316,6 +316,20 @@ Rules (carried over from TeacherPro experience):
   - Verified: `npm run build` green · `cargo test` 8/8 green after each chunk
 
 ## 6. Status log
+
+### 2026-12-12 - v1.0.0 stable release
+- 1.0 combines the 0.6.0 audit release with the 1.0 UI polish pass.
+- Design system: tokenized type (11/12/13/14/16/22/26), spacing and radius scales; Inter preload;
+  400/500/600 weight discipline; native `color-scheme`; overflow-safe tables and topbar.
+- Navigation: six sidebar items in workflow order; Darkroom with keyboard-accessible
+  Sessions / Chemistry / Film stock tabs; shopping list moved to Film stock.
+- Settings: Vault + Appearance / Backup + Data + About; cross-platform “Reveal”; updated copy.
+- Interaction: button size/icon variants, modal close + Esc hint, busy states for CSV/backup/trash,
+  toast/confirm feedback throughout.
+- Verification: 21 frontend tests, 14 Rust tests, tsc/Vite build, rustfmt, clippy, 0 missing
+  translations.
+- Known limitations recorded in `RELEASE_NOTES_v1.0.0.md`: unsigned installers, no auto-updater,
+  no schema versioning, light theme not given a dedicated visual pass, no E2E/visual regression yet.
 
 ### 2026-12-12 - v0.6.0 audit release: strip mini-DAM, reliability & design tokens
 - Removed the scan/RAW thumbnail, crop/rotate/bake and contact-sheet PDF subsystem together with

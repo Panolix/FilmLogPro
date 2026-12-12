@@ -6,6 +6,8 @@ and stats that close the loop — keeper rate, cost per keeper, rolls by stock.
 
 Fully standalone: your vault, your machine, plain JSON files.
 
+**Version 1.0 is the first stable release.**
+
 ![Platform Support](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-blue.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 ![Built with](https://img.shields.io/badge/Built%20with-Rust%20%7C%20Tauri%202%20%7C%20React-orange)
