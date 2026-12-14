@@ -37,7 +37,7 @@ vi.stubGlobal("window", {
   matchMedia: () => ({ matches: false, addEventListener: () => undefined }),
   addEventListener: () => undefined,
   removeEventListener: () => undefined,
-  setInterval: () => 0,
+  setInterval: vi.fn(() => 0),
 });
 
 const { useStore } = await import("./store");
@@ -105,6 +105,74 @@ describe("createRoll", () => {
       expect.stringMatching(/^Rolls\/.+\.json$/),
       expect.objectContaining({ number: 8 })
     );
+  });
+
+  it("persists notes when creating a roll", async () => {
+    await useStore.getState().createRoll({
+      stockRef: "portra400",
+      ei: 400,
+      format: "135",
+      pushStops: 0,
+      dateLoaded: "2026-02-01",
+      notes: "Overexposed by one stop",
+    });
+
+    const created = (useStore.getState().rolls ?? [])[0];
+    expect(created.notes).toBe("Overexposed by one stop");
+    expect(repoMock.writeJson).toHaveBeenCalledWith(
+      expect.stringMatching(/^Rolls\/.+\.json$/),
+      expect.objectContaining({ notes: "Overexposed by one stop" })
+    );
+  });
+});
+
+describe("updateFrame", () => {
+  it("saves exposure overrides onto the frame", async () => {
+    useStore.setState({
+      rolls: [
+        roll({
+          id: "r1",
+          number: 1,
+          frames: [{ index: 1, rating: 0, keeper: false, tags: [] }],
+        }),
+      ],
+    });
+
+    await useStore.getState().updateFrame("r1", 1, {
+      exposure: { aperture: "f/8", shutter: "1/125" },
+    });
+
+    const updated = (useStore.getState().rolls ?? [])[0];
+    expect(updated.frames[0].exposure).toEqual({ aperture: "f/8", shutter: "1/125" });
+    expect(moduleMocks.writeJsonQueued).toHaveBeenCalledWith(
+      "Rolls/r1.json",
+      expect.objectContaining({
+        frames: [
+          expect.objectContaining({ exposure: { aperture: "f/8", shutter: "1/125" } }),
+        ],
+      }),
+      250
+    );
+  });
+});
+
+describe("switchVault", () => {
+  it("starts the hourly auto-backup timer on a vault switch", async () => {
+    repoMock.readJson.mockImplementation(async (rel: string) => {
+      if (rel === "gear.json") return { cameras: [], lenses: [], maintenance: [] };
+      if (rel === "chemistry.json") {
+        return { filmStock: [], chemistry: [], shoppingList: [] };
+      }
+      throw new Error("missing");
+    });
+    repoMock.listJson.mockResolvedValue([]);
+    const setIntervalMock = vi.mocked(window.setInterval);
+    setIntervalMock.mockClear();
+
+    await useStore.getState().switchVault("/new-vault");
+
+    expect(setIntervalMock).toHaveBeenCalledTimes(1);
+    expect(setIntervalMock).toHaveBeenCalledWith(expect.any(Function), 3600 * 1000);
   });
 });
 

@@ -64,9 +64,11 @@ export default function StatsScreen() {
 
     let gradientPosition = 0;
     const donutGradient = cameraRows
-      .map((c) => {
+      .map((c, index) => {
         const start = gradientPosition;
-        gradientPosition += c.pct;
+        const rawPct = totalCameraRolls ? (c.count / totalCameraRolls) * 100 : 0;
+        gradientPosition =
+          index === cameraRows.length - 1 ? 100 : gradientPosition + rawPct;
         return `${c.color} ${start}% ${gradientPosition}%`;
       })
       .join(", ");
@@ -83,6 +85,7 @@ export default function StatsScreen() {
 
     return {
       total: list.length,
+      totalCameraRolls,
       frames: frames.length,
       keeperRate: frames.length ? Math.round((keepers.length / frames.length) * 100) : null,
       avgRating,
@@ -181,7 +184,7 @@ export default function StatsScreen() {
           ) : (
             <div className="donut-wrap">
               <div className="donut" style={{ background: `conic-gradient(${stats.donutGradient})` }}>
-                <div className="center"><b>{stats.total}</b>{pluralText(stats.total, "roll", "rolls")}</div>
+                <div className="center"><b>{stats.totalCameraRolls}</b>{pluralText(stats.totalCameraRolls, "roll", "rolls")}</div>
               </div>
               <div className="legend">
                 {stats.cameraRows.map((c) => (
@@ -208,7 +211,7 @@ export default function StatsScreen() {
       </div>
 
       <div className="panel" style={{ marginTop: 14 }}>
-        <h2>{t("Costs (estimated from prices set in Chemistry)")}</h2>
+        <h2>{t("Costs (estimated from prices set in Darkroom)")}</h2>
         <div className="stat-row" style={{ marginBottom: 0 }}>
           <div className="stat-card">
             <div className="label">{t("Film spend")}</div>

@@ -332,7 +332,10 @@ export default function ChemistryScreen({
   }
 
   const rollsInStock = chemistry.filmStock.reduce((n, f) => n + f.rollsLeft, 0);
-  const watchCount = chemistry.chemistry.filter((c) => capacityStatus(c)?.cls === "res-warn").length;
+  const watchCount = chemistry.chemistry.filter((c) => {
+    const cls = capacityStatus(c)?.cls;
+    return cls === "res-warn" || cls === "res-bad";
+  }).length;
   const reorderCount = chemistry.shoppingList.filter((s) => !s.done).length;
 
   return (

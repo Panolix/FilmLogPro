@@ -424,12 +424,6 @@ fn import_bundle(path: String, state: State<'_, VaultState>) -> Result<u32, Stri
 
 fn import_bundle_at(root: &Path, bundle_path: &str) -> Result<u32, String> {
     ensure_extension(&PathBuf::from(bundle_path), &["json"])?;
-    let json_count = count_json_files(root)
-        + count_json_files(&root.join("Rolls"))
-        + count_json_files(&root.join("Dev Sessions"));
-    if json_count > 0 {
-        backup_vault_at(root)?;
-    }
     let raw =
         fs::read_to_string(bundle_path).map_err(|e| format!("Failed to read bundle: {}", e))?;
     let bundle: serde_json::Value =
@@ -446,6 +440,13 @@ fn import_bundle_at(root: &Path, bundle_path: &str) -> Result<u32, String> {
         .get("sessions")
         .and_then(|s| s.as_array())
         .ok_or("Bundle is missing sessions")?;
+
+    let json_count = count_json_files(root)
+        + count_json_files(&root.join("Rolls"))
+        + count_json_files(&root.join("Dev Sessions"));
+    if json_count > 0 {
+        backup_vault_at(root)?;
+    }
 
     for dir_name in ["Rolls", "Dev Sessions"] {
         let dir = root.join(dir_name);
@@ -1005,6 +1006,26 @@ mod tests {
         assert_eq!(count, 0);
         assert!(root.join(GEAR_FILE).is_file());
         assert!(root.join(CHEMISTRY_FILE).is_file());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn import_bundle_validates_before_backup() {
+        let root = temp_root("bundleinvalid");
+        init_vault_at(&root).unwrap();
+        write_json_at(&root, "Rolls/r1.json", &serde_json::json!({ "id": "r1" })).unwrap();
+        let bad_path = root.join("bad.json");
+
+        fs::write(&bad_path, "{ not json").unwrap();
+        assert!(import_bundle_at(&root, &bad_path.to_string_lossy()).is_err());
+        assert!(list_backups_at(&root).unwrap().is_empty());
+        assert!(root.join("Rolls").join("r1.json").is_file());
+
+        fs::write(&bad_path, r#"{"gear": {}}"#).unwrap();
+        assert!(import_bundle_at(&root, &bad_path.to_string_lossy()).is_err());
+        assert!(list_backups_at(&root).unwrap().is_empty());
+        assert!(root.join("Rolls").join("r1.json").is_file());
+
         fs::remove_dir_all(&root).unwrap();
     }
 

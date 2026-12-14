@@ -70,7 +70,7 @@ export default function DarkroomScreen() {
         aria-labelledby="darkroom-tab-sessions"
         hidden={tab !== "sessions"}
       >
-        <DevLogScreen />
+        {tab === "sessions" && <DevLogScreen />}
       </div>
       <div
         role="tabpanel"
@@ -78,7 +78,7 @@ export default function DarkroomScreen() {
         aria-labelledby="darkroom-tab-chemistry"
         hidden={tab !== "chemistry"}
       >
-        <ChemistryScreen embedded view="chemistry" />
+        {tab === "chemistry" && <ChemistryScreen embedded view="chemistry" />}
       </div>
       <div
         role="tabpanel"
@@ -86,7 +86,7 @@ export default function DarkroomScreen() {
         aria-labelledby="darkroom-tab-stock"
         hidden={tab !== "stock"}
       >
-        <ChemistryScreen embedded view="stock" />
+        {tab === "stock" && <ChemistryScreen embedded view="stock" />}
       </div>
     </>
   );

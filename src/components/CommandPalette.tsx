@@ -27,6 +27,8 @@ function PaletteItem({
   return (
     <div
       className={`palette-item${selected ? " sel" : ""}`}
+      role="option"
+      aria-selected={selected}
       onMouseEnter={onHover}
       onClick={onActivate}
     >
@@ -104,6 +106,14 @@ export default function CommandPalette() {
     setCursor(0);
   }, [query]);
 
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPaletteOpen(false);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [setPaletteOpen]);
+
   const activate = (result: Result) => {
     if (result.kind === "roll") openRoll(result.id);
     if (result.kind === "frame") {
@@ -128,10 +138,9 @@ export default function CommandPalette() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("Search rolls, frames, gear, dev sessions…")}
           onKeyDown={(e) => {
-            if (e.key === "Escape") setPaletteOpen(false);
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              setCursor((c) => Math.min(c + 1, results.length - 1));
+              setCursor((c) => Math.min(c + 1, Math.max(0, results.length - 1)));
             }
             if (e.key === "ArrowUp") {
               e.preventDefault();
@@ -140,7 +149,7 @@ export default function CommandPalette() {
             if (e.key === "Enter" && results[cursor]) activate(results[cursor]);
           }}
         />
-        <div className="palette-results">
+        <div className="palette-results" role="listbox">
           {results.length === 0 && <div className="palette-empty">{t("No matches")}</div>}
           {results.map((result, index) => (
             <PaletteItem

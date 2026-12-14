@@ -46,14 +46,6 @@ export function IconDevLog({ size = 15 }: IconProps) {
   );
 }
 
-export function IconChemistry({ size = 15 }: IconProps) {
-  return (
-    <svg viewBox="0 0 16 16" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
-      <path d="M8 1.8s4.5 5.1 4.5 8.2a4.5 4.5 0 0 1-9 0C3.5 6.9 8 1.8 8 1.8z" />
-    </svg>
-  );
-}
-
 export function IconSettings({ size = 15 }: IconProps) {
   return (
     <svg viewBox="0 0 16 16" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">

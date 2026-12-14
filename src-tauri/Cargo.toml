@@ -1,6 +1,6 @@
 [package]
 name = "FilmLogPro"
-version = "1.0.0"
+version = "1.0.1"
 description = "FilmLogPro desktop app — analog photography logbook"
 authors = ["Panagiotis Smponias"]
 edition = "2021"

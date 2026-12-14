@@ -39,10 +39,12 @@ export function ConfirmHost() {
   const confirm = useFeedback((s) => s.confirm);
   const resolveConfirm = useFeedback((s) => s.resolveConfirm);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!confirm) return;
-    confirmRef.current?.focus();
+    if (confirm.danger) cancelRef.current?.focus();
+    else confirmRef.current?.focus();
   }, [confirm]);
 
   if (!confirm) return null;
@@ -51,7 +53,7 @@ export function ConfirmHost() {
     <Modal title={t("Please confirm")} onClose={() => resolveConfirm(false)}>
       <p className="import-note">{confirm.message}</p>
       <div className="modal-foot">
-        <button className="btn ghost" onClick={() => resolveConfirm(false)}>
+        <button ref={cancelRef} className="btn ghost" onClick={() => resolveConfirm(false)}>
           {confirm.cancelLabel ?? t("Cancel")}
         </button>
         <button

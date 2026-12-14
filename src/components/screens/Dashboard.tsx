@@ -14,6 +14,7 @@ export default function Dashboard() {
   const chemistry = useStore((s) => s.chemistry);
   const lang = useStore((s) => s.lang);
   const openRoll = useStore((s) => s.openRoll);
+  const openFrame = useStore((s) => s.openFrame);
   const setPaletteOpen = useStore((s) => s.setPaletteOpen);
 
   const data = useMemo(() => {
@@ -73,7 +74,7 @@ export default function Dashboard() {
         <div className="stat-card">
           <div className="label">{t("Keeper rate")}</div>
           <div className="value">{data.keeperRate != null ? `${data.keeperRate}%` : "—"}</div>
-          <div className="note">{data.keeperRate != null ? t("of imported frames") : t("rate some frames first")}</div>
+          <div className="note">{data.keeperRate != null ? t("of logged frames") : t("rate some frames first")}</div>
         </div>
       </div>
 
@@ -113,7 +114,7 @@ export default function Dashboard() {
                   <div className="sub">{cameraName(roll.cameraId)} · {t("loaded")} {roll.dateLoaded}</div>
                 </div>
                 <span className={`badge ${statusBadgeClass(roll.status)}`}>{dashboardStatusText(roll.status)}</span>
-                <div className="right">{roll.frames.length ? `${roll.frames.length} ${pluralText(roll.frames.length, "frame", "frames")}` : t("no scans")}</div>
+                <div className="right">{roll.frames.length ? `${roll.frames.length} ${pluralText(roll.frames.length, "frame", "frames")}` : t("no frames")}</div>
               </div>
             ))}
           </div>
@@ -130,10 +131,10 @@ export default function Dashboard() {
               <div
                 className="card"
                 key={`${roll.id}-${frame.index}`}
-                onClick={() => openRoll(roll.id)}
+                onClick={() => openFrame(roll.id, frame.index)}
                 role="button"
                 tabIndex={0}
-                onKeyDown={onActivate(() => openRoll(roll.id))}
+                onKeyDown={onActivate(() => openFrame(roll.id, frame.index))}
               >
                 <div className="card-top">
                   <div>

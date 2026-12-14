@@ -5,7 +5,7 @@ import { stockById } from "../../stocks";
 import { useT, pluralText } from "../../i18n";
 import { onActivate } from "../../utils/a11y";
 import { rollStatusText } from "../../statusLabels";
-import type { Roll, RollStatus } from "../../types";
+import type { GearData, Roll, RollStatus } from "../../types";
 
 const STATUS_ORDER: (RollStatus | "all")[] = ["all", "loaded", "shot", "developed", "scanned", "archived"];
 
@@ -25,8 +25,7 @@ export function borderClass(status: RollStatus): string {
   return "s-idle";
 }
 
-function gearName(id: string | undefined): string {
-  const gear = useStore.getState().gear;
+function gearName(gear: GearData | null, id: string | undefined): string {
   if (!id) return "—";
   const camera = gear?.cameras.find((c) => c.id === id);
   if (camera) return camera.name;
@@ -37,6 +36,7 @@ function gearName(id: string | undefined): string {
 function RollCard({ roll }: { roll: Roll }) {
   const t = useT();
   const openRoll = useStore((s) => s.openRoll);
+  const gear = useStore((s) => s.gear);
   const stock = stockById(roll.stockRef);
   const keepers = roll.frames.filter((f) => f.keeper).length;
   const devLine = roll.dev
@@ -64,12 +64,12 @@ function RollCard({ roll }: { roll: Roll }) {
         </div>
         <span className={`badge ${statusBadgeClass(roll.status)}`}>{rollStatusText(roll.status)}</span>
       </div>
-      <div className="meta">{gearName(roll.cameraId)} · {roll.format}{roll.location ? ` · ${roll.location}` : ""}</div>
+      <div className="meta">{gearName(gear, roll.cameraId)} · {roll.format}{roll.location ? ` · ${roll.location}` : ""}</div>
       <div className="meta">
         {devLine ?? `${t("Loaded")} ${roll.dateLoaded}`}
       </div>
       <div className="progress-label" style={{ marginTop: 10 }}>
-        <span>{roll.frames.length ? `${roll.frames.length} ${t("frames")} · ${keepers} ${t("keepers")}` : t("no scans yet")}</span>
+        <span>{roll.frames.length ? `${roll.frames.length} ${pluralText(roll.frames.length, "frame", "frames")} · ${keepers} ${pluralText(keepers, "keeper", "keepers")}` : t("no frames yet")}</span>
         <span>{roll.dateFinished ?? roll.dateLoaded}</span>
       </div>
     </div>

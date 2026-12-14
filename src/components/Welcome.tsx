@@ -26,7 +26,7 @@ export default function Welcome() {
         <button className="btn primary welcome-btn" onClick={() => void pickVault()} disabled={!ready}>
           {ready ? t("Choose Vault folder…") : t("Starting…")}
         </button>
-        <p className="welcome-hint">{t("Tip: a dedicated folder like D:\\FilmVault works best.")}</p>
+        <p className="welcome-hint">{t("Tip: a dedicated folder like Documents/FilmVault works best.")}</p>
       </div>
     </main>
   );

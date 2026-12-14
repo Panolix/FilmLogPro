@@ -10,6 +10,7 @@ import type {
   ChemistryData,
   DevSession,
   FilmStockInventoryEntry,
+  Frame,
   GearData,
   Lens,
   MaintenanceEntry,
@@ -135,18 +136,13 @@ interface AppState {
     pushStops: number;
     dateLoaded: string;
     location?: string;
+    notes?: string;
   }) => Promise<void>;
   updateRoll: (id: string, patch: Partial<Roll>) => Promise<void>;
   deleteRoll: (id: string) => Promise<void>;
   markShot: (id: string) => Promise<void>;
   setDeveloped: (id: string, dev: RollDevInfo, lab?: { labName: string; cost?: number }) => Promise<void>;
-  updateFrame: (rollId: string, index: number, patch: {
-    rating?: number;
-    keeper?: boolean;
-    tags?: string[];
-    note?: string;
-    fileName?: string;
-  }) => Promise<void>;
+  updateFrame: (rollId: string, index: number, patch: Partial<Omit<Frame, "index">>) => Promise<void>;
   archiveRoll: (id: string, binder: string, page: string) => Promise<void>;
   createSession: (data: {
     date: string;
@@ -259,6 +255,14 @@ async function maybeAutoBackup(setting: AutoBackupSetting): Promise<void> {
   } catch {
     return;
   }
+}
+
+function ensureBackupTimer(getState: () => AppState): void {
+  if (backupTimerBound) return;
+  backupTimerBound = true;
+  window.setInterval(() => {
+    void maybeAutoBackup(getState().autoBackup);
+  }, 3600 * 1000);
 }
 
 function cameraConflict(
@@ -460,12 +464,7 @@ export const useStore = create<AppState>((set, get) => ({
         if (autoBackup === "daily" || autoBackup === "weekly") {
           await maybeAutoBackup(autoBackup);
         }
-        if (!backupTimerBound) {
-          backupTimerBound = true;
-          window.setInterval(() => {
-            void maybeAutoBackup(get().autoBackup);
-          }, 3600 * 1000);
-        }
+        ensureBackupTimer(get);
         return;
       }
     } catch (error) {
@@ -518,6 +517,7 @@ export const useStore = create<AppState>((set, get) => ({
       focusFrame: null,
       screen: "dashboard",
     });
+    ensureBackupTimer(get);
     try {
       const settings = await load(SETTINGS_STORE, { autoSave: true });
       await settings.set(VAULT_KEY, path);
@@ -623,6 +623,7 @@ export const useStore = create<AppState>((set, get) => ({
       status: "loaded",
       pushStops: data.pushStops,
       location: data.location,
+      notes: data.notes,
       frames: [],
     };
     await repo.writeJson(rollPath(roll.id), roll);

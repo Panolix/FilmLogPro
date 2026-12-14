@@ -43,7 +43,7 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
     setPicked((prev) => {
       const next = { ...prev };
       if (next[id]) delete next[id];
-      else next[id] = "spot-on";
+      else next[id] = kind === "lab" ? "lab-ok" : "spot-on";
       return next;
     });
   };
@@ -76,8 +76,8 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t("Log development session")} onClose={onClose}>
       <div className="seg" style={{ marginBottom: 14 }}>
-        <span className={kind === "self" ? "on" : ""} onClick={() => setKind("self")} role="button" tabIndex={0} aria-pressed={kind === "self"} onKeyDown={onActivate(() => setKind("self"))}>{t("Self-developed")}</span>
-        <span className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")} role="button" tabIndex={0} aria-pressed={kind === "lab"} onKeyDown={onActivate(() => setKind("lab"))}>{t("Lab")}</span>
+        <button type="button" className={kind === "self" ? "on" : ""} onClick={() => setKind("self")} aria-pressed={kind === "self"}>{t("Self-developed")}</button>
+        <button type="button" className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")} aria-pressed={kind === "lab"}>{t("Lab")}</button>
       </div>
       <div className="form-grid">
         <label className="form-field">
@@ -204,6 +204,7 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
     Object.fromEntries(session.results.map((r) => [r.rollId, r.verdict]))
   );
   const [saving, setSaving] = useState(false);
+  const fallbackVerdict = session.kind === "lab" ? "lab-ok" : "spot-on";
 
   const rollLabel = (id: string): string => {
     const roll = (rolls ?? []).find((r) => r.id === id);
@@ -222,7 +223,7 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
         stockTime: stockTime.trim() || undefined,
         agitation: agitation.trim() || undefined,
         notes: notes.trim() || undefined,
-        results: session.rolls.map((rollId) => ({ rollId, verdict: verdicts[rollId] ?? "spot-on" })),
+        results: session.rolls.map((rollId) => ({ rollId, verdict: verdicts[rollId] ?? fallbackVerdict })),
       });
       onClose();
     } catch (error) {
@@ -297,7 +298,7 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
           <div className="session-roll on" key={rollId}>
             <span className="film-chip">{rollLabel(rollId)}</span>
             <select
-              value={verdicts[rollId] ?? "spot-on"}
+              value={verdicts[rollId] ?? fallbackVerdict}
               onChange={(e) => setVerdicts((prev) => ({ ...prev, [rollId]: e.target.value }))}
             >
               {VERDICTS.map((v) => (

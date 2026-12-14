@@ -148,8 +148,8 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   return (
     <Modal title={`${t("Development")} — ${t("Roll")} #${String(roll.number).padStart(3, "0")}`} onClose={onClose}>
       <div className="seg" style={{ marginBottom: 14 }}>
-        <span className={kind === "self" ? "on" : ""} onClick={() => setKind("self")} role="button" tabIndex={0} aria-pressed={kind === "self"} onKeyDown={onActivate(() => setKind("self"))}>{t("Self-developed")}</span>
-        <span className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")} role="button" tabIndex={0} aria-pressed={kind === "lab"} onKeyDown={onActivate(() => setKind("lab"))}>{t("Lab")}</span>
+        <button type="button" className={kind === "self" ? "on" : ""} onClick={() => setKind("self")} aria-pressed={kind === "self"}>{t("Self-developed")}</button>
+        <button type="button" className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")} aria-pressed={kind === "lab"}>{t("Lab")}</button>
       </div>
       {kind === "self" ? (
         <div className="form-grid">
@@ -400,7 +400,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
 
   const writeSidecars = async () => {
     if (!roll.scanFolder) return;
-    const targets = roll.frames.filter((f) => f.fileName);
+    const targets = roll.frames.filter((f) => f.fileName?.trim());
     if (targets.length === 0) return;
     const ok = await confirmAction(
       `${t("Write XMP sidecar files for")} ${targets.length} ${targets.length === 1 ? t("frame") : t("frames")}.\n\n${t("Existing sidecars with the same name are overwritten. Lightroom and other tools read these automatically.")}`,
@@ -409,7 +409,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
     if (!ok) return;
     try {
       const files = targets.map((f) => {
-        const base = (f.fileName as string).replace(/\.[^.]+$/, "");
+        const base = (f.fileName as string).trim().replace(/\.[^.]+$/, "");
         const context = `Roll #${String(roll.number).padStart(3, "0")}, ${stockLabel(roll.stockRef)} @ EI ${roll.ei}${camera ? `, ${camera.name}` : ""}`;
         const description = [f.note, context].filter(Boolean).join(" — ");
         const subjects = f.tags.map((tag) => `<rdf:li>${escXml(tag)}</rdf:li>`).join("");
@@ -532,7 +532,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           <button className="btn primary" onClick={action.run}>{action.label}</button>
         )}
         <button className="btn" onClick={() => setModal("edit")}>{t("Edit roll…")}</button>
-        {roll.frames.length > 0 && roll.scanFolder && (
+        {roll.frames.some((f) => f.fileName?.trim()) && roll.scanFolder && (
           <button className="btn" onClick={() => void writeSidecars()}>{t("Write XMP sidecars")}</button>
         )}
         <button className="btn" onClick={() => setModal("defaults")}>{t("Exposure defaults…")}</button>
@@ -610,21 +610,26 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
             <input
               className="input"
               value={frame.exposure?.aperture ?? ""}
-              onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), aperture: e.target.value.trim() || undefined } })}
+              onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), aperture: e.target.value } })}
+              onBlur={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), aperture: e.currentTarget.value.trim() || undefined } })}
               placeholder={roll.defaultExposure?.aperture ? `${roll.defaultExposure.aperture} (${t("default")})` : "f/8"}
             />
             <span className="k">{t("Shutter")}</span>
             <input
               className="input"
               value={frame.exposure?.shutter ?? ""}
-              onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), shutter: e.target.value.trim() || undefined } })}
+              onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), shutter: e.target.value } })}
+              onBlur={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), shutter: e.currentTarget.value.trim() || undefined } })}
               placeholder={roll.defaultExposure?.shutter ? `${roll.defaultExposure.shutter} (${t("default")})` : "1/250"}
             />
-            {frame.fileName && (
-              <>
-                <span className="k">{t("File")}</span><span>{frame.fileName}</span>
-              </>
-            )}
+            <span className="k">{t("File name")}</span>
+            <input
+              className="input"
+              value={frame.fileName ?? ""}
+              onChange={(e) => patchFrame({ fileName: e.target.value })}
+              onBlur={(e) => patchFrame({ fileName: e.currentTarget.value.trim() || undefined })}
+              placeholder="DSC_0001.jpg"
+            />
           </div>
           <label className="form-field">
             <span>{t("Tags (comma separated)")}</span>

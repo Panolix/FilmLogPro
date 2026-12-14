@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { tGlobal } from "../i18n";
+import { flushQueuedWrites } from "../repo";
 import { useStore } from "../store";
 
 interface Props {
@@ -26,7 +27,8 @@ export default class ErrorBoundary extends Component<Props, State> {
     void useStore.getState().reloadData().catch(() => undefined);
   };
 
-  private reload = (): void => {
+  private reload = async (): Promise<void> => {
+    await flushQueuedWrites().catch(() => undefined);
     window.location.reload();
   };
 
@@ -38,7 +40,7 @@ export default class ErrorBoundary extends Component<Props, State> {
         <p>{tGlobal("The screen crashed, but your vault data is safe on disk.")}</p>
         <pre>{this.state.error.message}</pre>
         <div className="modal-foot">
-          <button className="btn" onClick={this.reload}>
+          <button className="btn" onClick={() => void this.reload()}>
             {tGlobal("Reload app")}
           </button>
           <button className="btn primary" onClick={this.retry}>
