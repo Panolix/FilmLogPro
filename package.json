@@ -2,7 +2,14 @@
   "name": "filmlogpro",
   "private": true,
   "version": "1.0.1",
+  "description": "Local-first, privacy-focused darkroom logbook for film photographers with gear, rolls, manual frame logging, development calibration, chemistry inventory, backups, and stats",
+  "author": "Panagiotis Smponias <info@cityframe-photography.com>",
   "license": "CC-BY-NC-SA-4.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Panolix/FilmLogPro.git"
+  },
+  "homepage": "https://github.com/Panolix/FilmLogPro/releases",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +17,9 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
-    "sync:version": "node scripts/sync-version.mjs"
+    "sync:version": "node scripts/sync-version.mjs",
+    "release:assets": "node scripts/release-assets.mjs",
+    "release:windows": "tauri build --bundles nsis && node scripts/release-assets.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -22,7 +31,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",

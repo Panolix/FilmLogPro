@@ -1,0 +1,62 @@
+# FilmLogPro — Historical Notes
+
+> **Historical / superseded archive.** This file consolidates the earlier FilmLogPro planning log,
+> status/handoff notes, audit follow-ups, and historical design-mockup notes. It describes
+> intermediate states and features that were later removed or changed, and is kept for history
+> only. For current behavior and release information, see [README](../README.md),
+> [RELEASE_NOTES_v1.0.1.md](../RELEASE_NOTES_v1.0.1.md), and
+> [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
+
+## Timeline
+
+- **October 2026 — foundations:** Tauri 2 + React/TypeScript desktop app with a local JSON vault
+  (`Rolls/`, `Dev Sessions/`, `gear.json`, `chemistry.json`), Gear (cameras, lenses, maintenance),
+  Rolls with manual frame logging, Dev sessions with personal calibration, Chemistry/Film stock
+  inventory, Dashboard/Stats, English/German UI, command palette, JSON bundle export/import and CSV
+  export.
+- **v0.1.0:** first tagged release — Trash/restore and purge, roll exposure defaults, richer data
+  safety and UI polish.
+- **v0.2.0 – v0.5.1:** edit-everything flows, XMP sidecar export, rolling backups/restore,
+  pre-delete snapshots, multi-vault switching, scheduled auto-backup, system theme, accessibility
+  and modal focus trapping, write-queue coalescing, atomic vault writes, quarantine of corrupt JSON,
+  and expanded frontend/Rust tests. This era also included a scan-import/thumbnail pipeline,
+  frame lightbox, crop/rotate/bake editing and contact-sheet PDF export (all later removed).
+- **v0.6.0 — scope reduction & reliability audit:** removed the scan/RAW thumbnail pipeline,
+  crop/rotate/bake editor, lightbox, contact-sheet PDF export and their `image`/`base64`/`jspdf`
+  dependencies; kept a lightweight scan-folder link with **Reveal** and optional **XMP sidecar
+  export** for Lightroom. Merged Dev log + Chemistry into the **Darkroom** screen with
+  Sessions / Chemistry / Film stock tabs, replaced native alerts/confirms with in-app feedback,
+  added the React Error Boundary, and hardened vault loading, writes, bundle import and vault
+  switching. Suite integrations (DarkroomPro, FilmGrainPro, City Frame) were removed; FilmLogPro
+  became fully standalone.
+- **v1.0.0 — stable release:** UI polish/design tokens, six-item sidebar, tabbed Darkroom,
+  cross-platform reveal wording, busy states and reduced-motion support, and a cleaner release
+  scope centered on manual frame logging, development calibration, chemistry/stock, backups and
+  stats.
+- **v1.0.1 — post-1.0 audit maintenance release:** validated bundles before backup, persisted roll
+  notes on creation, started the auto-backup timer on first vault selection, flushed queued writes
+  before crash reload, focused Cancel on danger confirms, typed frame exposure updates, added
+  manual frame file-name input with blur-trimmed exposure fields, improved command-palette
+  keyboard/ARIA behavior, fixed Dashboard/Stats/Chemistry/Rolls/DevLog edge cases, and cleaned up
+  unused CSS/icons plus translations.
+- **December 2026 — release hardening:** standardized Windows distribution on a per-user NSIS
+  `.exe` only (no MSI), publisher `Panagiotis Smponias`, installer/uninstaller icon and license
+  page, bundled license/font resources, Start Menu folder with app + Uninstall shortcuts, legacy
+  `pano` registry and WiX/MSI migration hooks, standardized Windows release asset naming and
+  `SHA256SUMS.txt`, and local `npm run release:windows` packaging.
+
+## Historical design mockups
+
+`mockups/` contains the original pre-1.0 HTML design mockups and is kept in place for history
+only. They do not reflect the current v1.x UI or feature set: scan import, contact-sheet/lightbox
+workflows, the old separate Dev log and Chemistry screens, and external DarkroomPro/FilmGrainPro/
+City Frame integrations shown there were later removed or changed.
+
+## Where to look instead
+
+- Current user documentation: [README.md](../README.md)
+- Current release notes: [RELEASE_NOTES_v1.0.1.md](../RELEASE_NOTES_v1.0.1.md)
+- Older versioned release notes: `RELEASE_NOTES_v*.md` in the repository root
+- Third-party and font licenses: [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)
+- License, attribution and commercial terms: [LICENSE](../LICENSE), [NOTICE](../NOTICE),
+  [COMMERCIAL.md](../COMMERCIAL.md), [CLA.md](../CLA.md)
