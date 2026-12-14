@@ -11,8 +11,8 @@ inventory, and stats that close the loop — keeper rate, cost per keeper, rolls
 
 Fully standalone: your vault, your machine, plain JSON files.
 
-**Current release: v1.0.2** — see [Releases](https://github.com/Panolix/FilmLogPro/releases) and the
-[v1.0.2 release notes](RELEASE_NOTES_v1.0.2.md).
+**Current release: v1.0.3** — see [Releases](https://github.com/Panolix/FilmLogPro/releases) and the
+[v1.0.3 release notes](RELEASE_NOTES_v1.0.3.md).
 
 ## Why
 
@@ -151,7 +151,7 @@ FilmLogPro/
 
 ## Documentation
 
-- [RELEASE_NOTES_v1.0.2.md](RELEASE_NOTES_v1.0.2.md) — current release notes
+- [RELEASE_NOTES_v1.0.3.md](RELEASE_NOTES_v1.0.3.md) — current release notes
 - [RELEASE_NOTES_v1.0.0.md](RELEASE_NOTES_v1.0.0.md) and older `RELEASE_NOTES_*.md` — historical release notes
 - [docs/HISTORY.md](docs/HISTORY.md) — consolidated historical planning, handoff and mockup notes
 - [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) — bundled font and dependency licenses

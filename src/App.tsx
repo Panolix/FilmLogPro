@@ -96,7 +96,7 @@ export default function App() {
     return (
       <main className="boot-screen" aria-busy="true">
         <div className="logo-mark boot-logo">
-          <span />
+          <img src="/icon.png" alt="" />
         </div>
         <p>{t("Starting…")}</p>
       </main>

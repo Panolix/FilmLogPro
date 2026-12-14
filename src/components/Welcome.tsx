@@ -11,7 +11,7 @@ export default function Welcome() {
     <main className="welcome-screen">
       <div className="welcome-card">
         <div className="logo-mark welcome-logo">
-          <span />
+          <img src="/icon.png" alt="" />
         </div>
         <h1>FilmLogPro</h1>
         <p className="welcome-sub">{t("The logbook for your analog life — gear, rolls, frames, development.")}</p>

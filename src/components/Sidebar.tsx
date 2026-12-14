@@ -93,7 +93,7 @@ export default function Sidebar() {
     <aside className="sidebar">
       <div className="logo">
         <div className="logo-mark">
-          <span />
+          <img src="/icon.png" alt="" />
         </div>
         <div>
           <strong>FilmLogPro</strong>

@@ -4,7 +4,7 @@
 > status/handoff notes, audit follow-ups, and historical design-mockup notes. It describes
 > intermediate states and features that were later removed or changed, and is kept for history
 > only. For current behavior and release information, see [README](../README.md),
-> [RELEASE_NOTES_v1.0.2.md](../RELEASE_NOTES_v1.0.2.md), and
+> [RELEASE_NOTES_v1.0.3.md](../RELEASE_NOTES_v1.0.3.md), and
 > [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ## Timeline
@@ -44,6 +44,8 @@
   bundled license/font resources, Start Menu folder with app + Uninstall shortcuts, legacy `pano`
   registry and WiX/MSI migration hooks, standardized Windows release asset naming and
   `SHA256SUMS.txt`, local `npm run release:windows` packaging, and consolidated historical docs.
+- **v1.0.3:** replaced the CSS-drawn in-app brand mark with the real FilmLogPro icon across the
+  sidebar, Welcome and boot screens, and added the icon as the favicon.
 
 ## Historical design mockups
 
@@ -55,7 +57,7 @@ City Frame integrations shown there were later removed or changed.
 ## Where to look instead
 
 - Current user documentation: [README.md](../README.md)
-- Current release notes: [RELEASE_NOTES_v1.0.2.md](../RELEASE_NOTES_v1.0.2.md)
+- Current release notes: [RELEASE_NOTES_v1.0.3.md](../RELEASE_NOTES_v1.0.3.md)
 - Older versioned release notes: `RELEASE_NOTES_v*.md` in the repository root
 - Third-party and font licenses: [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)
 - License, attribution and commercial terms: [LICENSE](../LICENSE), [NOTICE](../NOTICE),
