@@ -4,7 +4,7 @@
 > status/handoff notes, audit follow-ups, and historical design-mockup notes. It describes
 > intermediate states and features that were later removed or changed, and is kept for history
 > only. For current behavior and release information, see [README](../README.md),
-> [RELEASE_NOTES_v1.0.1.md](../RELEASE_NOTES_v1.0.1.md), and
+> [RELEASE_NOTES_v1.0.2.md](../RELEASE_NOTES_v1.0.2.md), and
 > [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ## Timeline
@@ -39,11 +39,11 @@
   manual frame file-name input with blur-trimmed exposure fields, improved command-palette
   keyboard/ARIA behavior, fixed Dashboard/Stats/Chemistry/Rolls/DevLog edge cases, and cleaned up
   unused CSS/icons plus translations.
-- **December 2026 — release hardening:** standardized Windows distribution on a per-user NSIS
-  `.exe` only (no MSI), publisher `Panagiotis Smponias`, installer/uninstaller icon and license
-  page, bundled license/font resources, Start Menu folder with app + Uninstall shortcuts, legacy
-  `pano` registry and WiX/MSI migration hooks, standardized Windows release asset naming and
-  `SHA256SUMS.txt`, and local `npm run release:windows` packaging.
+- **v1.0.2 — release hardening:** standardized Windows distribution on a per-user NSIS `.exe`
+  only (no MSI), publisher `Panagiotis Smponias`, installer/uninstaller icon and license page,
+  bundled license/font resources, Start Menu folder with app + Uninstall shortcuts, legacy `pano`
+  registry and WiX/MSI migration hooks, standardized Windows release asset naming and
+  `SHA256SUMS.txt`, local `npm run release:windows` packaging, and consolidated historical docs.
 
 ## Historical design mockups
 
@@ -55,7 +55,7 @@ City Frame integrations shown there were later removed or changed.
 ## Where to look instead
 
 - Current user documentation: [README.md](../README.md)
-- Current release notes: [RELEASE_NOTES_v1.0.1.md](../RELEASE_NOTES_v1.0.1.md)
+- Current release notes: [RELEASE_NOTES_v1.0.2.md](../RELEASE_NOTES_v1.0.2.md)
 - Older versioned release notes: `RELEASE_NOTES_v*.md` in the repository root
 - Third-party and font licenses: [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)
 - License, attribution and commercial terms: [LICENSE](../LICENSE), [NOTICE](../NOTICE),
