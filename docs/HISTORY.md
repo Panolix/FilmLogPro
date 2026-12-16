@@ -51,8 +51,8 @@
 
 ## Historical design mockups
 
-`mockups/` contains the original pre-1.0 HTML design mockups and is kept in place for history
-only. They do not reflect the current v1.x UI or feature set: scan import, contact-sheet/lightbox
+The original pre-1.0 HTML design mockups were removed from the current tree (preserved in Git
+history). They do not reflect the current v1.x UI or feature set: scan import, contact-sheet/lightbox
 workflows, the old separate Dev log and Chemistry screens, and external DarkroomPro/FilmGrainPro/
 City Frame integrations shown there were later removed or changed.
 
@@ -60,7 +60,7 @@ City Frame integrations shown there were later removed or changed.
 
 - Current user documentation: [README.md](../README.md)
 - Current release notes: [RELEASE_NOTES_v1.0.4.md](../RELEASE_NOTES_v1.0.4.md)
-- Older versioned release notes: `RELEASE_NOTES_v*.md` in the repository root
+- Older versioned release notes: [`docs/releases/`](releases/) (current notes stay in the repository root)
 - Third-party and font licenses: [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)
 - License, attribution and commercial terms: [LICENSE](../LICENSE), [NOTICE](../NOTICE),
   [COMMERCIAL.md](../COMMERCIAL.md), [CLA.md](../CLA.md)
