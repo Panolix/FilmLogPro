@@ -34,7 +34,7 @@ jobs:
             } >> "$GITHUB_ENV"
           else
             echo "No release notes file found for ${VERSION}; using fallback body."
-            echo "RELEASE_BODY=See PROJECT_PLAN.md and the bundled assets for this release." >> "$GITHUB_ENV"
+            echo "RELEASE_BODY=See README.md and the bundled assets for this release." >> "$GITHUB_ENV"
           fi
       - name: Create Release
         id: create-release
