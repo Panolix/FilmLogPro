@@ -4,7 +4,7 @@
 > status/handoff notes, audit follow-ups, and historical design-mockup notes. It describes
 > intermediate states and features that were later removed or changed, and is kept for history
 > only. For current behavior and release information, see [README](../README.md),
-> [RELEASE_NOTES_v1.0.5.md](../RELEASE_NOTES_v1.0.5.md), and
+> [RELEASE_NOTES_v1.0.6.md](../RELEASE_NOTES_v1.0.6.md), and
 > [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ## Timeline
@@ -55,6 +55,9 @@
   macOS is now Apple Silicon (arm64) only; Windows installer bundles the WebView2 offline
   installer; refreshed dependencies (Tauri 2.13.1, Vite 8, React 19.3, TypeScript 5.9) and
   added lint/quality gates.
+- **v1.0.6:** ad-hoc signs the macOS `.app` bundle during `tauri build` so downloaded
+  DMGs have a valid bundle signature (fixes Gatekeeper reporting the app as damaged);
+  README documents the first-launch "Open Anyway" step for the non-notarized build.
 
 ## Historical design mockups
 
@@ -66,7 +69,7 @@ City Frame integrations shown there were later removed or changed.
 ## Where to look instead
 
 - Current user documentation: [README.md](../README.md)
-- Current release notes: [RELEASE_NOTES_v1.0.5.md](../RELEASE_NOTES_v1.0.5.md)
+- Current release notes: [RELEASE_NOTES_v1.0.6.md](../RELEASE_NOTES_v1.0.6.md)
 - Older versioned release notes: [`docs/releases/`](releases/) (current notes stay in the repository root)
 - Third-party and font licenses: [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)
 - License, attribution and commercial terms: [LICENSE](../LICENSE), [NOTICE](../NOTICE),

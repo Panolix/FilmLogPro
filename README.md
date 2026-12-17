@@ -11,7 +11,7 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-blue.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 ![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 
-**Current release: v1.0.5** — [release notes](RELEASE_NOTES_v1.0.5.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
+**Current release: v1.0.6** — [release notes](RELEASE_NOTES_v1.0.6.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 
 ## Features
 
@@ -30,7 +30,7 @@ Installers are on the [Releases](https://github.com/Panolix/FilmLogPro/releases)
 
 Everything needed to run is bundled in the installer: the compiled app, frontend bundle, Inter font, icons, license documents, and on Windows the WebView2 offline installer (so setup works without downloading runtime components). FilmLogPro does not download models, weights or other files at runtime, and no Node.js/Rust toolchain is needed on the target machine.
 
-> **Unsigned builds.** Windows SmartScreen may warn about an unknown publisher; verify the installer against `SHA256SUMS.txt`. On macOS, if Gatekeeper reports the app as damaged, move `FilmLogPro.app` to `/Applications` and run `xattr -cr /Applications/FilmLogPro.app`, then open it normally.
+> **Unsigned / not notarized builds.** Windows SmartScreen may warn about an unknown publisher; verify the installer against `SHA256SUMS.txt`. The macOS app bundle is ad-hoc signed (so Gatekeeper will not report it as damaged) but not notarized with an Apple Developer ID. On first launch, allow it via **System Settings → Privacy & Security → Open Anyway** (or right-click the app → **Open**). Terminal alternative: `xattr -cr /Applications/FilmLogPro.app`.
 
 ## Build from source
 
@@ -48,7 +48,7 @@ The canonical Windows installer can be packaged with `npm run release:windows`.
 
 ## Documentation
 
-- [Release notes for v1.0.5](RELEASE_NOTES_v1.0.5.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
+- [Release notes for v1.0.6](RELEASE_NOTES_v1.0.6.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 - [Historical notes](docs/HISTORY.md)
 - [Third-party licenses](THIRD_PARTY_LICENSES.md)
 
