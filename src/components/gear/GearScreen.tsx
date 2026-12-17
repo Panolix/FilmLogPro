@@ -4,7 +4,7 @@ import MaintenanceModal from "./MaintenanceModal";
 import { useT } from "../../i18n";
 import { useStore } from "../../store";
 import { conditionText, maintenanceKindText } from "../../statusLabels";
-import { confirmAction } from "../../feedback";
+import { confirmAction, notify } from "../../feedback";
 import type { Camera, Lens } from "../../types";
 
 type ModalState =
@@ -92,7 +92,12 @@ export default function GearScreen() {
                         `${t("Delete")} ${camera.name}? ${t("Maintenance entries for it are removed too.")}`,
                         { confirmLabel: t("Delete"), danger: true }
                       );
-                      if (ok) await deleteCamera(camera.id);
+                      if (!ok) return;
+                      try {
+                        await deleteCamera(camera.id);
+                      } catch (error) {
+                        notify(`${t("Failed")}: ${error}`, "danger");
+                      }
                     }}
                   >
                     {t("Delete")}
@@ -133,7 +138,12 @@ export default function GearScreen() {
                             confirmLabel: t("Delete"),
                             danger: true,
                           });
-                          if (ok) await deleteLens(lens.id);
+                          if (!ok) return;
+                          try {
+                            await deleteLens(lens.id);
+                          } catch (error) {
+                            notify(`${t("Failed")}: ${error}`, "danger");
+                          }
                         }}
                       >
                         {t("Delete")}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../store";
 import { useT } from "../i18n";
-import { rollStatusText, verdictText } from "../statusLabels";
+import { rollStatusText, searchResultKindText, verdictText } from "../statusLabels";
 import { stockLabel } from "../stocks";
 
 interface Result {
@@ -12,27 +12,28 @@ interface Result {
 }
 
 function PaletteItem({
+  id,
   result,
   selected,
   onHover,
   onActivate,
 }: {
+  id: string;
   result: Result;
   selected: boolean;
   onHover: () => void;
   onActivate: () => void;
 }) {
-  const t = useT();
-
   return (
     <div
+      id={id}
       className={`palette-item${selected ? " sel" : ""}`}
       role="option"
       aria-selected={selected}
       onMouseEnter={onHover}
       onClick={onActivate}
     >
-      <span className={`res res-flat palette-kind`}>{t(result.kind)}</span>
+      <span className={`res res-flat palette-kind`}>{searchResultKindText(result.kind)}</span>
       <div className="grow">
         <div className="title">{result.title}</div>
         <div className="sub">{result.sub}</div>
@@ -52,7 +53,6 @@ export default function CommandPalette() {
   const setPaletteOpen = useStore((s) => s.setPaletteOpen);
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
-  const lang = useStore((s) => s.lang);
 
   const results = useMemo<Result[]>(() => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -97,10 +97,10 @@ export default function CommandPalette() {
     return all
       .filter((r) => {
         const haystack = `${r.title} ${r.sub}`.toLowerCase();
-        return terms.every((t) => haystack.includes(t));
+        return terms.every((term) => haystack.includes(term));
       })
       .slice(0, 12);
-  }, [query, rolls, gear, sessions, lang, t]);
+  }, [query, rolls, gear, sessions, t]);
 
   useEffect(() => {
     setCursor(0);
@@ -134,6 +134,11 @@ export default function CommandPalette() {
         <input
           className="palette-input"
           autoFocus
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="palette-results"
+          aria-autocomplete="list"
+          aria-activedescendant={results[cursor] ? `palette-option-${cursor}` : undefined}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("Search rolls, frames, gear, dev sessions…")}
@@ -149,11 +154,12 @@ export default function CommandPalette() {
             if (e.key === "Enter" && results[cursor]) activate(results[cursor]);
           }}
         />
-        <div className="palette-results" role="listbox">
+        <div className="palette-results" id="palette-results" role="listbox">
           {results.length === 0 && <div className="palette-empty">{t("No matches")}</div>}
           {results.map((result, index) => (
             <PaletteItem
               key={`${result.kind}-${result.id}`}
+              id={`palette-option-${index}`}
               result={result}
               selected={index === cursor}
               onHover={() => setCursor(index)}

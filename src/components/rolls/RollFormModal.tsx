@@ -1,10 +1,21 @@
 import { useEffect, useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
-import { STOCKS, stockById, stockLabel } from "../../stocks";
+import { STOCKS, processLabel, stockById, stockLabel } from "../../stocks";
 import { useT } from "../../i18n";
 import { notify } from "../../feedback";
+import { localDateISO } from "../../utils/date";
+import { parseOptionalNumber } from "../../utils/number";
 import type { Roll } from "../../types";
+
+const KNOWN_FORMATS = ["135", "120", "110", "Sheet"];
+
+function formatLabel(value: string, t: (text: string) => string): string {
+  if (value === "135") return t("135 (35mm)");
+  if (value === "120") return t("120 (medium format)");
+  if (value === "Sheet") return t("Sheet film");
+  return value;
+}
 
 interface RollFormModalProps {
   initial?: Roll;
@@ -23,7 +34,7 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
   const [lensId, setLensId] = useState(initial?.lensId ?? "");
   const [format, setFormat] = useState(initial?.format ?? "135");
   const [pushStops, setPushStops] = useState(String(initial?.pushStops ?? 0));
-  const [dateLoaded, setDateLoaded] = useState(initial?.dateLoaded ?? new Date().toISOString().slice(0, 10));
+  const [dateLoaded, setDateLoaded] = useState(initial?.dateLoaded ?? localDateISO());
   const [dateFinished, setDateFinished] = useState(initial?.dateFinished ?? "");
   const [location, setLocation] = useState(initial?.location ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
@@ -41,12 +52,17 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
   };
 
   const submit = async () => {
+    const parsedEi = parseOptionalNumber(ei, { min: 1, integer: true });
+    if (!parsedEi.ok) {
+      notify(t("Enter a valid number."), "danger");
+      return;
+    }
     setSaving(true);
     try {
       const patch = {
         stockRef,
         stockName: stockLabel(stockRef),
-        ei: Number(ei) || stockById(stockRef).boxIso,
+        ei: parsedEi.value ?? stockById(stockRef).boxIso,
         format: format.trim() || "135",
         cameraId: cameraId || undefined,
         lensId: lensId || undefined,
@@ -78,7 +94,7 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
           <select value={stockRef} onChange={(e) => pickStock(e.target.value)}>
             {STOCKS.map((s) => (
               <option key={s.id} value={s.id}>
-                {stockLabel(s.id)} · {s.process.toUpperCase()}
+                {stockLabel(s.id)} · {processLabel(s.process)}
               </option>
             ))}
           </select>
@@ -99,8 +115,9 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
         <label className="form-field">
           <span>{t("Format")}</span>
           <select value={format} onChange={(e) => setFormat(e.target.value)}>
-            <option value="135">135 (35mm)</option>
-            <option value="120">120 (medium format)</option>
+            {Array.from(new Set([...KNOWN_FORMATS, ...(format ? [format] : [])])).map((value) => (
+              <option key={value} value={value}>{formatLabel(value, t)}</option>
+            ))}
           </select>
         </label>
         <label className="form-field">

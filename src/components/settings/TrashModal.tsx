@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Modal from "../Modal";
-import { repo } from "../../repo";
+import { repo, flushAllWrites } from "../../repo";
 import { useStore } from "../../store";
 import { useT } from "../../i18n";
 import { confirmAction, notify } from "../../feedback";
@@ -16,22 +16,23 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
   const [items, setItems] = useState<TrashEntry[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     try {
       setItems(await repo.listTrash());
     } catch (error) {
       notify(`${t("Failed to read Trash")}: ${error}`, "danger");
       setItems([]);
     }
-  };
+  }, [t]);
 
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
   const restore = async (entry: TrashEntry) => {
     setBusy(`restore:${entry.name}`);
     try {
+      await flushAllWrites();
       await repo.restoreFromTrash(entry.name);
       await reloadData();
       await refresh();

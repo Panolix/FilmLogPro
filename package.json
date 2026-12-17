@@ -17,6 +17,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
+    "lint": "eslint src",
     "sync:version": "node scripts/sync-version.mjs",
     "release:assets": "node scripts/release-assets.mjs",
     "release:windows": "tauri build --bundles nsis && node scripts/release-assets.mjs"
@@ -31,12 +32,18 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^22.20.8",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
-    "@vitejs/plugin-react": "^4.6.0",
-    "typescript": "~5.8.3",
-    "vite": "^7.0.4",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
     "vitest": "^4.1.12"
   },
   "allowScripts": {

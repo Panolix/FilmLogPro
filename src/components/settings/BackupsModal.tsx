@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Modal from "../Modal";
-import { repo } from "../../repo";
+import { repo, flushAllWrites } from "../../repo";
 import { useStore } from "../../store";
 import { useT } from "../../i18n";
 import { confirmAction, notify } from "../../feedback";
@@ -22,18 +22,18 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
   const [items, setItems] = useState<BackupEntry[] | null>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     try {
       setItems(await repo.listBackups());
     } catch (error) {
       notify(`${t("Failed to list backups")}: ${error}`, "danger");
       setItems([]);
     }
-  };
+  }, [t]);
 
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
   const restore = async (entry: BackupEntry) => {
     const ok = await confirmAction(
@@ -43,6 +43,7 @@ export default function BackupsModal({ onClose }: { onClose: () => void }) {
     if (!ok) return;
     setRestoring(entry.name);
     try {
+      await flushAllWrites();
       const count = await repo.restoreBackup(entry.name);
       await useStore.getState().reloadData();
       await refresh();

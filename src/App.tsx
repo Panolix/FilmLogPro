@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useStore } from "./store";
 import { flushQueuedWrites } from "./repo";
-import { useT } from "./i18n";
+import { useT, tGlobal } from "./i18n";
 import Sidebar from "./components/Sidebar";
 import CommandPalette from "./components/CommandPalette";
 import Dashboard from "./components/screens/Dashboard";
@@ -17,6 +17,7 @@ import SettingsScreen from "./components/settings/SettingsScreen";
 import Welcome from "./components/Welcome";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ConfirmHost, Toaster } from "./components/Feedback";
+import { confirmAction } from "./feedback";
 
 export default function App() {
   const t = useT();
@@ -45,9 +46,14 @@ export default function App() {
         event.preventDefault();
         try {
           await flushQueuedWrites();
-        } finally {
-          await getCurrentWindow().destroy();
+        } catch {
+          const quit = await confirmAction(
+            `${tGlobal("Changes could not be saved to disk.")} ${tGlobal("Quit anyway and lose those changes?")}`,
+            { confirmLabel: tGlobal("Quit anyway"), cancelLabel: tGlobal("Keep editing"), danger: true }
+          );
+          if (!quit) return;
         }
+        await getCurrentWindow().destroy().catch(() => undefined);
       })
       .then((fn) => {
         if (disposed) fn();
@@ -110,7 +116,7 @@ export default function App() {
   const selectedRoll = rolls?.find((r) => r.id === selectedRollId) ?? null;
 
   return (
-    <>
+    <ErrorBoundary key="app-shell">
       <Sidebar />
       <main className="main">
         {writeError && (
@@ -148,6 +154,6 @@ export default function App() {
       {paletteOpen && <CommandPalette />}
       <Toaster />
       <ConfirmHost />
-    </>
+    </ErrorBoundary>
   );
 }

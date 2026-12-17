@@ -53,6 +53,10 @@
       "../public/fonts/Inter-LICENSE.txt": "resources/licenses/fonts-LICENSE.txt"
     },
     "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller",
+        "silent": true
+      },
       "nsis": {
         "template": "nsis/installer.nsi",
         "installerHooks": "nsis/hooks.nsh",

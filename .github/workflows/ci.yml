@@ -17,6 +17,10 @@ jobs:
           node-version: lts/*
       - name: install dependencies
         run: npm ci
+      - name: dependency audit (high and above)
+        run: npm audit --audit-level=high
+      - name: lint frontend
+        run: npm run lint
       - name: typecheck & build frontend
         run: npm run build
       - name: unit tests

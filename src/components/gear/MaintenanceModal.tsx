@@ -4,6 +4,7 @@ import { useT } from "../../i18n";
 import { useStore } from "../../store";
 import { maintenanceKindText } from "../../statusLabels";
 import { notify } from "../../feedback";
+import { localDateISO } from "../../utils/date";
 import type { MaintenanceKind } from "../../types";
 
 const KINDS: MaintenanceKind[] = ["cla", "light-seals", "shutter-test", "battery", "repair", "other"];
@@ -24,7 +25,7 @@ export default function MaintenanceModal({ onClose }: MaintenanceModalProps) {
 
   const [gearId, setGearId] = useState(options[0]?.id ?? "");
   const [kind, setKind] = useState<MaintenanceKind>("cla");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(localDateISO());
   const [details, setDetails] = useState("");
   const [saving, setSaving] = useState(false);
 

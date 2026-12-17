@@ -34,6 +34,11 @@ describe("parseTime", () => {
     expect(parseTime("")).toBeNull();
     expect(parseTime("9:xx")).toBeNull();
     expect(parseTime("1:2:3")).toBeNull();
+    expect(parseTime("9:")).toBeNull();
+    expect(parseTime(":30")).toBeNull();
+    expect(parseTime("9:60")).toBeNull();
+    expect(parseTime("-5")).toBeNull();
+    expect(parseTime("1e3")).toBeNull();
   });
 });
 
@@ -72,8 +77,10 @@ describe("formatTime", () => {
     expect(formatTime(0)).toBe("0:00");
   });
 
-  it("renders a placeholder for null", () => {
+  it("renders a placeholder for null and invalid values", () => {
     expect(formatTime(null)).toBe("—");
+    expect(formatTime(-5)).toBe("—");
+    expect(formatTime(Number.NaN)).toBe("—");
   });
 
   it("rounds seconds once so it never shows 60 seconds", () => {
@@ -173,5 +180,26 @@ describe("buildCalibration", () => {
     expect(rows[0].sessions).toBe(2);
     expect(rows[1].stockName).toBe("HP5");
     expect(rows[1].sessions).toBe(1);
+  });
+
+  it("counts a multi-roll tank as one session per film/developer pair", () => {
+    const sessions: DevSession[] = [
+      session({
+        id: "tank",
+        date: "2026-03-01",
+        developer: "D-76",
+        stockTime: "9:00",
+        time: "9:30",
+        rolls: ["r1", "r2"],
+        results: [
+          { rollId: "r1", verdict: "spot-on" },
+          { rollId: "r2", verdict: "thin" },
+        ],
+      }),
+    ];
+    const rows = buildCalibration(sessions, () => "Tri-X 400");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].sessions).toBe(1);
+    expect(rows[0].latestVerdict).toBe("thin");
   });
 });

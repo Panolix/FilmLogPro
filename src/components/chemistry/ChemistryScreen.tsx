@@ -5,15 +5,19 @@ import { STOCKS, stockLabel } from "../../stocks";
 import { useT, pluralText } from "../../i18n";
 import { capacityText, chemistryKindText, storageText } from "../../statusLabels";
 import { onActivate } from "../../utils/a11y";
-import { notify } from "../../feedback";
+import { capacityLevel } from "../../utils/chemistry";
+import { localDateISO } from "../../utils/date";
+import { parseOptionalNumber } from "../../utils/number";
+import { confirmAction, notify } from "../../feedback";
 import type { ChemistryData, ChemistryItem, ChemistryKind } from "../../types";
 
 const KINDS: ChemistryKind[] = ["bw-dev", "color-kit", "fixer", "wetting", "stop", "other"];
 
 function capacityStatus(item: ChemistryItem): { label: string; cls: string } | null {
-  if (item.capacityRolls == null || item.capacityRolls <= 0) return null;
-  if (item.usedRolls >= item.capacityRolls) return { label: capacityText("exhausted"), cls: "res-bad" };
-  if (item.usedRolls >= item.capacityRolls * 0.75) return { label: capacityText("watch"), cls: "res-warn" };
+  const level = capacityLevel(item.capacityRolls, item.usedRolls);
+  if (!level) return null;
+  if (level === "exhausted") return { label: capacityText("exhausted"), cls: "res-bad" };
+  if (level === "watch") return { label: capacityText("watch"), cls: "res-warn" };
   return { label: capacityText("active"), cls: "res-good" };
 }
 
@@ -22,7 +26,7 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
   const addChemistryItem = useStore((s) => s.addChemistryItem);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ChemistryKind>("bw-dev");
-  const [mixedDate, setMixedDate] = useState(new Date().toISOString().slice(0, 10));
+  const [mixedDate, setMixedDate] = useState(localDateISO());
   const [dilution, setDilution] = useState("");
   const [capacity, setCapacity] = useState("");
   const [price, setPrice] = useState("");
@@ -30,6 +34,12 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     if (!name.trim()) return;
+    const parsedCapacity = parseOptionalNumber(capacity, { min: 0 });
+    const parsedPrice = parseOptionalNumber(price, { min: 0 });
+    if (!parsedCapacity.ok || !parsedPrice.ok) {
+      notify(t("Enter a valid number."), "danger");
+      return;
+    }
     setSaving(true);
     try {
       await addChemistryItem({
@@ -37,9 +47,8 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
         kind,
         mixedDate,
         dilution: dilution.trim() || undefined,
-        capacityRolls: capacity ? Number(capacity) : undefined,
-        pricePerRoll: price ? Number(price) : undefined,
-        status: "active",
+        capacityRolls: parsedCapacity.value,
+        pricePerRoll: parsedPrice.value,
       });
       onClose();
     } catch (error) {
@@ -74,11 +83,11 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
         </label>
         <label className="form-field">
           <span>{t("Capacity (rolls)")}</span>
-          <input type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+          <input type="number" min="0" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
         </label>
         <label className="form-field">
           <span>{t("Cost per roll (€, optional)")}</span>
-          <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+          <input type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
         </label>
       </div>
       <div className="modal-foot">
@@ -94,6 +103,7 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
 function AddStockModal({ onClose }: { onClose: () => void }) {
   const t = useT();
   const addFilmStockEntry = useStore((s) => s.addFilmStockEntry);
+  const chemistry = useStore((s) => s.chemistry);
   const [stockRef, setStockRef] = useState(STOCKS[0].id);
   const [rollsLeft, setRollsLeft] = useState("1");
   const [expiry, setExpiry] = useState("");
@@ -102,14 +112,24 @@ function AddStockModal({ onClose }: { onClose: () => void }) {
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
+    const parsedRolls = parseOptionalNumber(rollsLeft, { min: 0, integer: true });
+    const parsedPrice = parseOptionalNumber(price, { min: 0 });
+    if (!parsedRolls.ok || !parsedPrice.ok) {
+      notify(t("Enter a valid number."), "danger");
+      return;
+    }
+    if (chemistry?.filmStock.some((entry) => entry.stockRef === stockRef)) {
+      notify(t("Already in stock — edit the existing entry instead."), "danger");
+      return;
+    }
     setSaving(true);
     try {
       await addFilmStockEntry({
         stockRef,
-        rollsLeft: Number(rollsLeft) || 0,
+        rollsLeft: parsedRolls.value ?? 0,
         expiry: expiry || undefined,
         storage,
-        pricePerRoll: price ? Number(price) : undefined,
+        pricePerRoll: parsedPrice.value,
       });
       onClose();
     } catch (error) {
@@ -148,7 +168,7 @@ function AddStockModal({ onClose }: { onClose: () => void }) {
         </label>
         <label className="form-field">
           <span>{t("Price per roll (€, optional)")}</span>
-          <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+          <input type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
         </label>
       </div>
       <div className="modal-foot">
@@ -174,6 +194,12 @@ function EditChemistryModal({ item, onClose }: { item: ChemistryItem; onClose: (
 
   const submit = async () => {
     if (!name.trim()) return;
+    const parsedCapacity = parseOptionalNumber(capacity, { min: 0 });
+    const parsedPrice = parseOptionalNumber(price, { min: 0 });
+    if (!parsedCapacity.ok || !parsedPrice.ok) {
+      notify(t("Enter a valid number."), "danger");
+      return;
+    }
     setSaving(true);
     try {
       await updateChemistryItem(item.id, {
@@ -181,8 +207,8 @@ function EditChemistryModal({ item, onClose }: { item: ChemistryItem; onClose: (
         kind,
         mixedDate: mixedDate || undefined,
         dilution: dilution.trim() || undefined,
-        capacityRolls: capacity ? Number(capacity) : undefined,
-        pricePerRoll: price ? Number(price) : undefined,
+        capacityRolls: parsedCapacity.value,
+        pricePerRoll: parsedPrice.value,
       });
       onClose();
     } catch (error) {
@@ -224,6 +250,9 @@ function EditChemistryModal({ item, onClose }: { item: ChemistryItem; onClose: (
           <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
         </label>
       </div>
+      <p className="import-note" style={{ marginTop: 12 }}>
+        {t("Renaming does not update existing sessions; usage counting matches by name.")}
+      </p>
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" onClick={() => void submit()} disabled={saving || !name.trim()}>
@@ -250,13 +279,19 @@ function EditStockModal({
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
+    const parsedRolls = parseOptionalNumber(rollsLeft, { min: 0, integer: true });
+    const parsedPrice = parseOptionalNumber(price, { min: 0 });
+    if (!parsedRolls.ok || !parsedPrice.ok) {
+      notify(t("Enter a valid number."), "danger");
+      return;
+    }
     setSaving(true);
     try {
       await updateFilmStockEntry(entry.stockRef, {
-        rollsLeft: Number(rollsLeft) || 0,
+        rollsLeft: parsedRolls.value ?? 0,
         expiry: expiry || undefined,
         storage,
-        pricePerRoll: price ? Number(price) : undefined,
+        pricePerRoll: parsedPrice.value,
       });
       onClose();
     } catch (error) {
@@ -271,7 +306,7 @@ function EditStockModal({
       <div className="form-grid">
         <label className="form-field">
           <span>{t("Rolls left")}</span>
-          <input type="number" value={rollsLeft} onChange={(e) => setRollsLeft(e.target.value)} />
+          <input type="number" min="0" step="1" value={rollsLeft} onChange={(e) => setRollsLeft(e.target.value)} />
         </label>
         <label className="form-field">
           <span>{t("Expiry")}</span>
@@ -287,7 +322,7 @@ function EditStockModal({
         </label>
         <label className="form-field">
           <span>{t("Price per roll (€, optional)")}</span>
-          <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+          <input type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
         </label>
       </div>
       <div className="modal-foot">
@@ -322,6 +357,32 @@ export default function ChemistryScreen({
   const [editChem, setEditChem] = useState<ChemistryItem | null>(null);
   const [editStock, setEditStock] = useState<ChemistryData["filmStock"][number] | null>(null);
   const [shoppingInput, setShoppingInput] = useState("");
+
+  const removeStock = async (entry: ChemistryData["filmStock"][number]) => {
+    const ok = await confirmAction(
+      `${t("Remove")} ${stockLabel(entry.stockRef)}? ${t("This also removes its price from cost estimates.")}`,
+      { confirmLabel: t("Remove"), danger: true }
+    );
+    if (!ok) return;
+    try {
+      await deleteFilmStockEntry(entry.stockRef);
+    } catch (error) {
+      notify(`${t("Failed")}: ${error}`, "danger");
+    }
+  };
+
+  const removeChem = async (item: ChemistryItem) => {
+    const ok = await confirmAction(`${t("Remove")} ${item.name}?`, {
+      confirmLabel: t("Remove"),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteChemistryItem(item.id);
+    } catch (error) {
+      notify(`${t("Failed")}: ${error}`, "danger");
+    }
+  };
 
   if (!chemistry) {
     return embedded ? (
@@ -437,7 +498,7 @@ export default function ChemistryScreen({
                         <td>
                           <span className="row-actions">
                             <button className="btn" onClick={() => setEditStock(entry)}>{t("Edit")}</button>
-                            <button className="btn ghost" onClick={() => void deleteFilmStockEntry(entry.stockRef)}>{t("Remove")}</button>
+                            <button className="btn ghost" onClick={() => void removeStock(entry)}>{t("Remove")}</button>
                           </span>
                         </td>
                       </tr>
@@ -462,7 +523,13 @@ export default function ChemistryScreen({
           <div className="card-grid">
             {chemistry.chemistry.map((item) => {
               const status = capacityStatus(item);
-              const pct = item.capacityRolls ? Math.min(100, Math.round((item.usedRolls / item.capacityRolls) * 100)) : 0;
+              const hasCapacity =
+                item.capacityRolls != null &&
+                Number.isFinite(item.capacityRolls) &&
+                item.capacityRolls > 0;
+              const pct = hasCapacity
+                ? Math.min(100, Math.round((item.usedRolls / item.capacityRolls!) * 100))
+                : 0;
               return (
                 <div className="card" key={item.id}>
                   <div className="card-top">
@@ -476,11 +543,11 @@ export default function ChemistryScreen({
                     </div>
                     {status && <span className={`res ${status.cls}`}>{status.label}</span>}
                   </div>
-                  {item.capacityRolls ? (
+                  {hasCapacity ? (
                     <>
                       <div className="progress"><i style={{ width: `${pct}%` }} /></div>
                       <div className="progress-label">
-                        <span>{item.usedRolls} {t("of")} ~{item.capacityRolls} {pluralText(item.capacityRolls, "roll", "rolls")}</span>
+                        <span>{item.usedRolls} {t("of")} ~{item.capacityRolls ?? 0} {pluralText(item.capacityRolls ?? 0, "roll", "rolls")}</span>
                         <span>{pct}%</span>
                       </div>
                     </>
@@ -491,7 +558,7 @@ export default function ChemistryScreen({
                     <button className="btn" onClick={() => void updateChemistryItem(item.id, { usedRolls: Math.max(0, item.usedRolls - 1) })}>−1</button>
                     <button className="btn" onClick={() => void updateChemistryItem(item.id, { usedRolls: item.usedRolls + 1 })}>+1</button>
                     <button className="btn" onClick={() => setEditChem(item)}>{t("Edit")}</button>
-                    <button className="btn ghost" onClick={() => void deleteChemistryItem(item.id)}>{t("Remove")}</button>
+                    <button className="btn ghost" onClick={() => void removeChem(item)}>{t("Remove")}</button>
                   </div>
                 </div>
               );

@@ -116,3 +116,33 @@ export function conditionText(condition: string): string {
       return condition;
   }
 }
+
+export function accentText(color: string): string {
+  switch (color) {
+    case "#ffb366":
+      return tGlobal("Film amber");
+    case "#e07a5f":
+      return tGlobal("Safelight red");
+    case "#81b29a":
+      return tGlobal("Sage");
+    case "#8fa8c9":
+      return tGlobal("Ice blue");
+    case "#c9a1c8":
+      return tGlobal("Mauve");
+    default:
+      return color;
+  }
+}
+
+export function searchResultKindText(kind: "roll" | "frame" | "gear" | "session"): string {
+  switch (kind) {
+    case "roll":
+      return tGlobal("roll");
+    case "frame":
+      return tGlobal("frame");
+    case "gear":
+      return tGlobal("gear");
+    case "session":
+      return tGlobal("session");
+  }
+}

@@ -1,0 +1,16 @@
+title = "FilmLogPro gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated, vendored and build output directories"
+# Unanchored on purpose: gitleaks matches these against both repo-relative
+# paths and absolute --source paths.
+paths = [
+  '''src-tauri/target/''',
+  '''src-tauri/gen/schemas/''',
+  '''node_modules/''',
+  '''/dist/''',
+  '''release-assets/''',
+]

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -15,8 +17,6 @@ pub struct VaultState(Mutex<Option<PathBuf>>);
 #[derive(Serialize)]
 pub struct VaultInfo {
     path: String,
-    rolls: u32,
-    sessions: u32,
 }
 
 fn count_json_files(dir: &Path) -> u32 {
@@ -35,8 +35,6 @@ fn count_json_files(dir: &Path) -> u32 {
 fn build_info(path: &Path) -> VaultInfo {
     VaultInfo {
         path: path.to_string_lossy().to_string(),
-        rolls: count_json_files(&path.join("Rolls")),
-        sessions: count_json_files(&path.join("Dev Sessions")),
     }
 }
 
@@ -99,12 +97,6 @@ fn init_vault(path: String, state: State<'_, VaultState>) -> Result<VaultInfo, S
     Ok(info)
 }
 
-#[tauri::command]
-fn get_vault(state: State<'_, VaultState>) -> Result<Option<VaultInfo>, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
-    Ok(guard.as_ref().map(|root| build_info(root)))
-}
-
 fn read_json_at(root: &Path, rel_path: &str) -> Result<serde_json::Value, String> {
     let path = safe_join(root, rel_path)?;
     let raw =
@@ -125,11 +117,28 @@ fn write_json_at(root: &Path, rel_path: &str, value: &serde_json::Value) -> Resu
     let serialized =
         serde_json::to_string_pretty(value).map_err(|e| format!("Failed to serialize: {}", e))?;
     let tmp = path.with_extension(format!("json.{}.tmp", uuid::Uuid::new_v4().simple()));
-    fs::write(&tmp, serialized).map_err(|e| format!("Failed to write: {}", e))?;
+    let write_result = (|| -> std::io::Result<()> {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(serialized.as_bytes())?;
+        file.sync_all()
+    })();
+    if let Err(e) = write_result {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Failed to write: {}", e));
+    }
     fs::rename(&tmp, &path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!("Failed to finalize write: {}", e)
-    })
+    })?;
+    #[cfg(unix)]
+    {
+        if let Some(parent) = path.parent() {
+            if let Ok(dir) = fs::File::open(parent) {
+                let _ = dir.sync_all();
+            }
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -141,24 +150,72 @@ fn write_json(
     with_vault(&state, |root| write_json_at(root, &rel_path, &value))
 }
 
+fn list_json_at(root: &Path, rel_dir: &str) -> Result<Vec<String>, String> {
+    let dir = safe_join(root, rel_dir)?;
+    let mut names = Vec::new();
+    let entries = fs::read_dir(&dir).map_err(|e| format!("Failed to read {}: {}", rel_dir, e))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed to read {}: {}", rel_dir, e))?;
+        let path = entry.path();
+        if path.is_file() && path.extension().map(|e| e == "json").unwrap_or(false) {
+            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
 #[tauri::command]
 fn list_json(rel_dir: String, state: State<'_, VaultState>) -> Result<Vec<String>, String> {
-    with_vault(&state, |root| {
-        let dir = safe_join(root, &rel_dir)?;
-        let mut names = Vec::new();
-        if let Ok(entries) = fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_file() && path.extension().map(|e| e == "json").unwrap_or(false) {
-                    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                        names.push(name.to_string());
-                    }
+    with_vault(&state, |root| list_json_at(root, &rel_dir))
+}
+
+/// Builds a collision-free trash name that keeps the original extension last
+/// (e.g. `Rolls__r1~1730000000000.json`) so the restored file stays a `.json`.
+fn trashed_collision_name(name: &str, suffix: u128) -> String {
+    let path = Path::new(name);
+    match (
+        path.file_stem().and_then(|s| s.to_str()),
+        path.extension().and_then(|e| e.to_str()),
+    ) {
+        (Some(stem), Some(ext)) if !stem.is_empty() && !ext.is_empty() => {
+            format!("{}~{}.{}", stem, suffix, ext)
+        }
+        _ => format!("{}~{}", name, suffix),
+    }
+}
+
+/// Recovers the original file name from a trashed name, stripping collision
+/// markers from both the current format (`name~123.json`) and the legacy
+/// format (`name.json-123`).
+fn restore_name_from_trash(rest: &str) -> String {
+    if let Some((stem, ext)) = rest.rsplit_once('.') {
+        if !stem.is_empty() && !ext.is_empty() && !ext.contains(['/', '\\']) {
+            if let Some((base, suffix)) = stem.rsplit_once('~') {
+                if !base.is_empty()
+                    && !suffix.is_empty()
+                    && suffix.chars().all(|c| c.is_ascii_digit())
+                {
+                    return format!("{}.{}", base, ext);
+                }
+            }
+            if let Some(suffix) = ext.strip_prefix("json-") {
+                if !stem.is_empty()
+                    && !suffix.is_empty()
+                    && suffix.chars().all(|c| c.is_ascii_digit())
+                {
+                    return format!("{}.json", stem);
                 }
             }
         }
-        names.sort();
-        Ok(names)
-    })
+    } else if let Some((base, suffix)) = rest.rsplit_once('~') {
+        if !base.is_empty() && !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()) {
+            return base.to_string();
+        }
+    }
+    rest.to_string()
 }
 
 fn trash_file_at(root: &Path, rel_path: &str) -> Result<(), String> {
@@ -183,11 +240,13 @@ fn trash_file_at(root: &Path, rel_path: &str) -> Result<(), String> {
     } else {
         format!("{}__{}", origin, name)
     };
-    let mut target = trash.join(&trashed_name);
-    let mut suffix = stamp;
-    while target.exists() {
-        target = trash.join(format!("{}-{}", trashed_name, suffix));
-        suffix += 1;
+    let mut target = trash.join(trashed_name.as_str());
+    if target.exists() {
+        let mut suffix = stamp;
+        while target.exists() {
+            target = trash.join(trashed_collision_name(&trashed_name, suffix));
+            suffix += 1;
+        }
     }
     fs::rename(&path, &target).map_err(|e| format!("Failed to move to Trash: {}", e))
 }
@@ -208,25 +267,29 @@ const TRASH_ORIGINS: [&str; 3] = ["Rolls", "Dev Sessions", "Exports"];
 fn list_trash_at(root: &Path) -> Result<Vec<TrashItem>, String> {
     let trash = root.join("Trash");
     let mut items: Vec<TrashItem> = Vec::new();
-    if let Ok(entries) = fs::read_dir(&trash) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
-            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                let origin = name.split("__").next().and_then(|prefix| {
-                    if TRASH_ORIGINS.contains(&prefix) {
-                        Some(prefix.to_string())
-                    } else {
-                        None
-                    }
-                });
-                items.push(TrashItem {
-                    name: name.to_string(),
-                    origin,
-                });
-            }
+    let entries = match fs::read_dir(&trash) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(items),
+        Err(e) => return Err(format!("Failed to read Trash: {}", e)),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed to read Trash: {}", e))?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+            let origin = name.split("__").next().and_then(|prefix| {
+                if TRASH_ORIGINS.contains(&prefix) {
+                    Some(prefix.to_string())
+                } else {
+                    None
+                }
+            });
+            items.push(TrashItem {
+                name: name.to_string(),
+                origin,
+            });
         }
     }
     items.sort_by(|a, b| a.name.cmp(&b.name));
@@ -246,10 +309,14 @@ fn restore_from_trash_at(root: &Path, name: &str) -> Result<(), String> {
     if !src.is_file() {
         return Err("File not found in Trash".to_string());
     }
-    let (origin, file) = match name.split_once("__") {
+    let (origin, rest) = match name.split_once("__") {
         Some((prefix, rest)) if TRASH_ORIGINS.contains(&prefix) => (prefix, rest.to_string()),
         _ => return Err("Cannot determine original location for this file".to_string()),
     };
+    let file = restore_name_from_trash(&rest);
+    if file.is_empty() || file.contains('/') || file.contains('\\') || file.contains("..") {
+        return Err("Invalid file name".to_string());
+    }
     let dir = root.join(origin);
     fs::create_dir_all(&dir).map_err(|e| format!("Failed to open folder: {}", e))?;
     let mut target = dir.join(&file);
@@ -287,12 +354,18 @@ fn empty_trash(state: State<'_, VaultState>) -> Result<u32, String> {
     with_vault(&state, |root| {
         let trash = root.join("Trash");
         let mut count = 0;
-        if let Ok(entries) = fs::read_dir(&trash) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_file() && fs::remove_file(&path).is_ok() {
-                    count += 1;
-                }
+        let entries = match fs::read_dir(&trash) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => return Err(format!("Failed to read Trash: {}", e)),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("Failed to read Trash: {}", e))?;
+            let path = entry.path();
+            if path.is_file() {
+                fs::remove_file(&path)
+                    .map_err(|e| format!("Failed to delete {}: {}", path.display(), e))?;
+                count += 1;
             }
         }
         Ok(count)
@@ -324,12 +397,19 @@ const MAX_BACKUPS: usize = 10;
 const MAX_SNAPSHOTS: usize = 100;
 
 fn prune_backups_to(root: &Path, max: usize) -> Result<u32, String> {
+    prune_backups_to_protected(root, max, &[])
+}
+
+/// Prunes old backups to `max`, never deleting any directory named in `protect`.
+/// Protected backups still count toward `max`; when one sits inside the prune
+/// window it is skipped rather than removed.
+fn prune_backups_to_protected(root: &Path, max: usize, protect: &[&str]) -> Result<u32, String> {
     let backups = root.join(".filmlogpro").join("backups");
     let entries = match fs::read_dir(&backups) {
         Ok(entries) => entries,
         Err(_) => return Ok(0),
     };
-    let mut dirs: Vec<(u128, PathBuf)> = Vec::new();
+    let mut dirs: Vec<(u128, PathBuf, String)> = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
         if !path.is_dir() {
@@ -343,14 +423,17 @@ fn prune_backups_to(root: &Path, max: usize) -> Result<u32, String> {
             .trim_start_matches("backup-")
             .parse::<u128>()
             .unwrap_or(0);
-        dirs.push((created, path));
+        dirs.push((created, path, name));
     }
     if dirs.len() <= max {
         return Ok(0);
     }
     dirs.sort_by_key(|dir| std::cmp::Reverse(dir.0));
     let mut removed = 0;
-    for (_, path) in dirs.into_iter().skip(max) {
+    for (_, path, name) in dirs.into_iter().skip(max) {
+        if protect.contains(&name.as_str()) {
+            continue;
+        }
         fs::remove_dir_all(&path).map_err(|e| format!("Failed to prune backup: {}", e))?;
         removed += 1;
     }
@@ -390,22 +473,58 @@ fn prune_snapshots_to(root: &Path, max: usize) -> Result<u32, String> {
     Ok(removed)
 }
 
-fn backup_vault_at(root: &Path) -> Result<String, String> {
-    let stamp = std::time::SystemTime::now()
+fn new_backup_dir(root: &Path) -> Result<PathBuf, String> {
+    let mut stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .map_err(|e| e.to_string())?;
-    let backup_dir = root
-        .join(".filmlogpro")
-        .join("backups")
-        .join(format!("backup-{}", stamp));
+    let backups = root.join(".filmlogpro").join("backups");
+    let mut backup_dir = backups.join(format!("backup-{}", stamp));
+    while backup_dir.exists() {
+        stamp += 1;
+        backup_dir = backups.join(format!("backup-{}", stamp));
+    }
     fs::create_dir_all(&backup_dir)
         .map_err(|e| format!("Failed to create backup folder: {}", e))?;
+    Ok(backup_dir)
+}
+
+fn write_backup_contents(root: &Path, backup_dir: &Path) -> Result<u32, String> {
     let mut total = 0;
-    total += copy_json_dir(root, &backup_dir)?;
+    total += copy_json_dir(root, backup_dir)?;
     total += copy_json_dir(&root.join("Rolls"), &backup_dir.join("Rolls"))?;
     total += copy_json_dir(&root.join("Dev Sessions"), &backup_dir.join("Dev Sessions"))?;
+    Ok(total)
+}
+
+/// Writes a full snapshot without pruning anything. Used before restores/imports
+/// where pruning could race with the operation in progress.
+fn snapshot_vault_at(root: &Path) -> Result<PathBuf, String> {
+    let backup_dir = new_backup_dir(root)?;
+    match write_backup_contents(root, &backup_dir) {
+        Ok(total) if total > 0 => Ok(backup_dir),
+        Ok(_) => {
+            let _ = fs::remove_dir_all(&backup_dir);
+            Err("Nothing to back up — vault has no JSON files yet".to_string())
+        }
+        Err(error) => {
+            let _ = fs::remove_dir_all(&backup_dir);
+            Err(error)
+        }
+    }
+}
+
+fn backup_vault_at(root: &Path) -> Result<String, String> {
+    let backup_dir = new_backup_dir(root)?;
+    let total = match write_backup_contents(root, &backup_dir) {
+        Ok(total) => total,
+        Err(error) => {
+            let _ = fs::remove_dir_all(&backup_dir);
+            return Err(error);
+        }
+    };
     if total == 0 {
+        let _ = fs::remove_dir_all(&backup_dir);
         return Err("Nothing to back up — vault has no JSON files yet".to_string());
     }
     prune_backups_to(root, MAX_BACKUPS).ok();
@@ -422,16 +541,182 @@ fn import_bundle(path: String, state: State<'_, VaultState>) -> Result<u32, Stri
     with_vault(&state, |root| import_bundle_at(root, &path))
 }
 
+fn valid_vault_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn require_object_array<'a>(
+    value: &'a serde_json::Value,
+    field: &str,
+    context: &str,
+) -> Result<&'a Vec<serde_json::Value>, String> {
+    value
+        .get(field)
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| format!("{} must contain an array named {}", context, field))
+}
+
+fn validate_gear(value: &serde_json::Value) -> Result<(), String> {
+    if !value.is_object() {
+        return Err("gear must be an object".to_string());
+    }
+    for field in ["cameras", "lenses", "maintenance"] {
+        require_object_array(value, field, "gear")?;
+    }
+    Ok(())
+}
+
+fn validate_chemistry(value: &serde_json::Value) -> Result<(), String> {
+    if !value.is_object() {
+        return Err("chemistry must be an object".to_string());
+    }
+    for field in ["filmStock", "chemistry", "shoppingList"] {
+        require_object_array(value, field, "chemistry")?;
+    }
+    Ok(())
+}
+
+fn require_string(value: &serde_json::Value, field: &str, context: &str) -> Result<(), String> {
+    if value.get(field).and_then(|v| v.as_str()).is_some() {
+        Ok(())
+    } else {
+        Err(format!("{} is missing a valid {}", context, field))
+    }
+}
+
+fn require_bool(value: &serde_json::Value, field: &str, context: &str) -> Result<(), String> {
+    if value.get(field).and_then(|v| v.as_bool()).is_some() {
+        Ok(())
+    } else {
+        Err(format!("{} is missing a valid {}", context, field))
+    }
+}
+
+fn require_number(value: &serde_json::Value, field: &str, context: &str) -> Result<(), String> {
+    let valid = value
+        .get(field)
+        .and_then(|v| v.as_f64())
+        .map(|n| n.is_finite())
+        .unwrap_or(false);
+    if valid {
+        Ok(())
+    } else {
+        Err(format!("{} is missing a valid {}", context, field))
+    }
+}
+
+fn validate_roll(roll: &serde_json::Value) -> Result<String, String> {
+    let obj = roll
+        .as_object()
+        .ok_or_else(|| "Each roll must be an object".to_string())?;
+    let id = obj
+        .get("id")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "Roll is missing id".to_string())?;
+    if !valid_vault_id(id) {
+        return Err(format!("Invalid roll id: {}", id));
+    }
+    let context = format!("Roll {}", id);
+    require_number(roll, "number", &context)?;
+    require_number(roll, "ei", &context)?;
+    require_number(roll, "pushStops", &context)?;
+    for field in ["stockRef", "stockName", "format", "dateLoaded", "status"] {
+        require_string(roll, field, &context)?;
+    }
+    let status = roll["status"].as_str().unwrap_or_default();
+    if !["loaded", "shot", "developed", "scanned", "archived"].contains(&status) {
+        return Err(format!("{} has an invalid status", context));
+    }
+    let frames = require_object_array(roll, "frames", &context)?;
+    for (index, frame) in frames.iter().enumerate() {
+        let frame_context = format!("{} frame {}", context, index);
+        if !frame.is_object() {
+            return Err(format!("{} must be an object", frame_context));
+        }
+        require_number(frame, "index", &frame_context)?;
+        require_number(frame, "rating", &frame_context)?;
+        require_bool(frame, "keeper", &frame_context)?;
+        let tags = require_object_array(frame, "tags", &frame_context)?;
+        if tags.iter().any(|tag| tag.as_str().is_none()) {
+            return Err(format!("{} has an invalid tags entry", frame_context));
+        }
+    }
+    Ok(id.to_string())
+}
+
+fn validate_session(session: &serde_json::Value) -> Result<String, String> {
+    let obj = session
+        .as_object()
+        .ok_or_else(|| "Each session must be an object".to_string())?;
+    let id = obj
+        .get("id")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "Session is missing id".to_string())?;
+    if !valid_vault_id(id) {
+        return Err(format!("Invalid session id: {}", id));
+    }
+    let context = format!("Session {}", id);
+    for field in ["date", "kind", "developer"] {
+        require_string(session, field, &context)?;
+    }
+    let kind = session["kind"].as_str().unwrap_or_default();
+    if kind != "self" && kind != "lab" {
+        return Err(format!("{} has an invalid kind", context));
+    }
+    let rolls = require_object_array(session, "rolls", &context)?;
+    if rolls.iter().any(|entry| entry.as_str().is_none()) {
+        return Err(format!("{} has an invalid rolls entry", context));
+    }
+    let results = require_object_array(session, "results", &context)?;
+    for (index, result) in results.iter().enumerate() {
+        let result_context = format!("{} result {}", context, index);
+        if !result.is_object() {
+            return Err(format!("{} must be an object", result_context));
+        }
+        require_string(result, "rollId", &result_context)?;
+        require_string(result, "verdict", &result_context)?;
+    }
+    Ok(id.to_string())
+}
+
+fn clear_json_files(dir: &Path) {
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() && path.extension().map(|e| e == "json").unwrap_or(false) {
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+}
+
+fn rollback_from_snapshot(root: &Path, snapshot: &Path) {
+    clear_json_files(&root.join("Rolls"));
+    clear_json_files(&root.join("Dev Sessions"));
+    let _ = copy_json_dir(snapshot, root);
+    let _ = copy_json_dir(&snapshot.join("Rolls"), &root.join("Rolls"));
+    let _ = copy_json_dir(&snapshot.join("Dev Sessions"), &root.join("Dev Sessions"));
+}
+
 fn import_bundle_at(root: &Path, bundle_path: &str) -> Result<u32, String> {
     ensure_extension(&PathBuf::from(bundle_path), &["json"])?;
     let raw =
         fs::read_to_string(bundle_path).map_err(|e| format!("Failed to read bundle: {}", e))?;
     let bundle: serde_json::Value =
         serde_json::from_str(&raw).map_err(|e| format!("Invalid JSON in bundle: {}", e))?;
+    if !bundle.is_object() {
+        return Err("Bundle must be a JSON object".to_string());
+    }
     let gear = bundle.get("gear").ok_or("Bundle is missing gear")?;
+    validate_gear(gear)?;
     let chemistry = bundle
         .get("chemistry")
         .ok_or("Bundle is missing chemistry")?;
+    validate_chemistry(chemistry)?;
     let rolls = bundle
         .get("rolls")
         .and_then(|r| r.as_array())
@@ -441,17 +726,40 @@ fn import_bundle_at(root: &Path, bundle_path: &str) -> Result<u32, String> {
         .and_then(|s| s.as_array())
         .ok_or("Bundle is missing sessions")?;
 
+    let mut roll_ids: HashSet<String> = HashSet::new();
+    for roll in rolls {
+        let id = validate_roll(roll)?;
+        if !roll_ids.insert(id.clone()) {
+            return Err(format!("Bundle contains duplicate roll id: {}", id));
+        }
+    }
+    let mut session_ids: HashSet<String> = HashSet::new();
+    for session in sessions {
+        let id = validate_session(session)?;
+        if !session_ids.insert(id.clone()) {
+            return Err(format!("Bundle contains duplicate session id: {}", id));
+        }
+    }
+
     let json_count = count_json_files(root)
         + count_json_files(&root.join("Rolls"))
         + count_json_files(&root.join("Dev Sessions"));
-    if json_count > 0 {
-        backup_vault_at(root)?;
-    }
+    let snapshot = if json_count > 0 {
+        Some(PathBuf::from(backup_vault_at(root)?))
+    } else {
+        None
+    };
 
-    for dir_name in ["Rolls", "Dev Sessions"] {
-        let dir = root.join(dir_name);
-        if let Ok(entries) = fs::read_dir(&dir) {
-            for entry in entries.flatten() {
+    let apply = || -> Result<u32, String> {
+        for dir_name in ["Rolls", "Dev Sessions"] {
+            let dir = root.join(dir_name);
+            let entries = match fs::read_dir(&dir) {
+                Ok(entries) => entries,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(format!("Failed to read {}: {}", dir_name, e)),
+            };
+            for entry in entries {
+                let entry = entry.map_err(|e| format!("Failed to read {}: {}", dir_name, e))?;
                 let p = entry.path();
                 if p.is_file() && p.extension().map(|e| e == "json").unwrap_or(false) {
                     if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
@@ -460,30 +768,34 @@ fn import_bundle_at(root: &Path, bundle_path: &str) -> Result<u32, String> {
                 }
             }
         }
-    }
-    write_json_at(root, GEAR_FILE, gear).map_err(|e| format!("Failed to write gear: {}", e))?;
-    write_json_at(root, CHEMISTRY_FILE, chemistry)
-        .map_err(|e| format!("Failed to write chemistry: {}", e))?;
-    let mut count = 0;
-    for roll in rolls {
-        let id = roll.get("id").and_then(|i| i.as_str()).unwrap_or("");
-        if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
-            continue;
+        write_json_at(root, GEAR_FILE, gear).map_err(|e| format!("Failed to write gear: {}", e))?;
+        write_json_at(root, CHEMISTRY_FILE, chemistry)
+            .map_err(|e| format!("Failed to write chemistry: {}", e))?;
+        let mut count = 0;
+        for roll in rolls {
+            let id = roll["id"].as_str().unwrap_or_default();
+            write_json_at(root, &format!("Rolls/{}.json", id), roll)
+                .map_err(|e| format!("Failed to write roll: {}", e))?;
+            count += 1;
         }
-        write_json_at(root, &format!("Rolls/{}.json", id), roll)
-            .map_err(|e| format!("Failed to write roll: {}", e))?;
-        count += 1;
-    }
-    for session in sessions {
-        let id = session.get("id").and_then(|i| i.as_str()).unwrap_or("");
-        if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
-            continue;
+        for session in sessions {
+            let id = session["id"].as_str().unwrap_or_default();
+            write_json_at(root, &format!("Dev Sessions/{}.json", id), session)
+                .map_err(|e| format!("Failed to write session: {}", e))?;
+            count += 1;
         }
-        write_json_at(root, &format!("Dev Sessions/{}.json", id), session)
-            .map_err(|e| format!("Failed to write session: {}", e))?;
-        count += 1;
+        Ok(count)
+    };
+
+    match apply() {
+        Ok(count) => Ok(count),
+        Err(error) => {
+            if let Some(snapshot) = snapshot.as_deref() {
+                rollback_from_snapshot(root, snapshot);
+            }
+            Err(error)
+        }
     }
-    Ok(count)
 }
 
 fn ensure_extension(path: &Path, allowed: &[&str]) -> Result<(), String> {
@@ -537,38 +849,44 @@ fn export_bundle(path: String, state: State<'_, VaultState>) -> Result<(), Strin
                 bundle.insert(rel.trim_end_matches(".json").to_string(), value);
             }
         }
-        let mut rolls = Vec::new();
-        if let Ok(entries) = fs::read_dir(root.join("Rolls")) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.is_file() && p.extension().map(|e| e == "json").unwrap_or(false) {
-                    if let Ok(raw) = fs::read_to_string(&p) {
-                        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) {
-                            rolls.push(value);
-                        }
-                    }
-                }
-            }
-        }
+        let rolls = read_json_dir_values(&root.join("Rolls"), "Rolls")?;
         bundle.insert("rolls".to_string(), serde_json::Value::Array(rolls));
-        let mut sessions = Vec::new();
-        if let Ok(entries) = fs::read_dir(root.join("Dev Sessions")) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.is_file() && p.extension().map(|e| e == "json").unwrap_or(false) {
-                    if let Ok(raw) = fs::read_to_string(&p) {
-                        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) {
-                            sessions.push(value);
-                        }
-                    }
-                }
-            }
-        }
+        let sessions = read_json_dir_values(&root.join("Dev Sessions"), "Dev Sessions")?;
         bundle.insert("sessions".to_string(), serde_json::Value::Array(sessions));
         let serialized = serde_json::to_string_pretty(&serde_json::Value::Object(bundle))
             .map_err(|e| format!("Failed to serialize bundle: {}", e))?;
         fs::write(&path, serialized).map_err(|e| format!("Failed to write bundle: {}", e))
     })
+}
+
+fn read_json_dir_values(dir: &Path, label: &str) -> Result<Vec<serde_json::Value>, String> {
+    let mut values = Vec::new();
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(values),
+        Err(e) => return Err(format!("Failed to read {}: {}", label, e)),
+    };
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed to read {}: {}", label, e))?;
+        let path = entry.path();
+        if path.is_file() && path.extension().map(|e| e == "json").unwrap_or(false) {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    for path in paths {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "file".to_string());
+        let raw = fs::read_to_string(&path)
+            .map_err(|e| format!("Failed to read {}/{}: {}", label, name, e))?;
+        let value: serde_json::Value = serde_json::from_str(&raw)
+            .map_err(|e| format!("Invalid JSON in {}/{}: {}", label, name, e))?;
+        values.push(value);
+    }
+    Ok(values)
 }
 
 #[derive(Serialize)]
@@ -581,29 +899,33 @@ struct BackupEntry {
 fn list_backups_at(root: &Path) -> Result<Vec<BackupEntry>, String> {
     let backups = root.join(".filmlogpro").join("backups");
     let mut entries: Vec<BackupEntry> = Vec::new();
-    if let Ok(dirs) = fs::read_dir(&backups) {
-        for dir in dirs.flatten() {
-            let path = dir.path();
-            if !path.is_dir() {
-                continue;
-            }
-            let name = match path.file_name().and_then(|n| n.to_str()) {
-                Some(n) if n.starts_with("backup-") => n.to_string(),
-                _ => continue,
-            };
-            let created_ms = name
-                .trim_start_matches("backup-")
-                .parse::<u128>()
-                .unwrap_or(0);
-            let mut files = count_json_files(&path);
-            files += count_json_files(&path.join("Rolls"));
-            files += count_json_files(&path.join("Dev Sessions"));
-            entries.push(BackupEntry {
-                name,
-                created_ms,
-                files,
-            });
+    let dirs = match fs::read_dir(&backups) {
+        Ok(dirs) => dirs,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(entries),
+        Err(e) => return Err(format!("Failed to read backups: {}", e)),
+    };
+    for dir in dirs {
+        let dir = dir.map_err(|e| format!("Failed to read backups: {}", e))?;
+        let path = dir.path();
+        if !path.is_dir() {
+            continue;
         }
+        let name = match path.file_name().and_then(|n| n.to_str()) {
+            Some(n) if n.starts_with("backup-") => n.to_string(),
+            _ => continue,
+        };
+        let created_ms = name
+            .trim_start_matches("backup-")
+            .parse::<u128>()
+            .unwrap_or(0);
+        let mut files = count_json_files(&path);
+        files += count_json_files(&path.join("Rolls"));
+        files += count_json_files(&path.join("Dev Sessions"));
+        entries.push(BackupEntry {
+            name,
+            created_ms,
+            files,
+        });
     }
     entries.sort_by_key(|entry| std::cmp::Reverse(entry.created_ms));
     Ok(entries)
@@ -626,8 +948,16 @@ fn restore_backup_at(root: &Path, name: &str) -> Result<u32, String> {
     if !backup.is_dir() {
         return Err("Backup not found".to_string());
     }
-    // Snapshot the current state first so an accidental restore can itself be undone.
-    backup_vault_at(root).ok();
+    let backup_files = count_json_files(&backup)
+        + count_json_files(&backup.join("Rolls"))
+        + count_json_files(&backup.join("Dev Sessions"));
+    if backup_files == 0 {
+        return Err("Backup is empty".to_string());
+    }
+    // Snapshot the current state first (without pruning, so the backup being
+    // restored can never be removed by rotation) so an accidental restore can
+    // itself be undone.
+    let _snapshot = snapshot_vault_at(root).ok();
     let mut restored = 0;
     restored += copy_json_dir(&backup, root)?;
     restored += copy_json_dir(&backup.join("Rolls"), &root.join("Rolls"))?;
@@ -635,6 +965,7 @@ fn restore_backup_at(root: &Path, name: &str) -> Result<u32, String> {
     if restored == 0 {
         return Err("Backup is empty".to_string());
     }
+    prune_backups_to_protected(root, MAX_BACKUPS, &[name]).ok();
     Ok(restored)
 }
 
@@ -659,12 +990,11 @@ fn write_xmp_sidecars(files: Vec<SidecarFile>) -> Result<usize, String> {
             .map(|e| e.to_string_lossy().to_lowercase() == "xmp")
             .unwrap_or(false);
         if !is_xmp {
-            continue;
+            return Err(format!("Unsupported sidecar file type: {}", file.path));
         }
-        if let Some(parent) = path.parent() {
-            if !parent.is_dir() {
-                continue;
-            }
+        let parent_ok = path.parent().map(|parent| parent.is_dir()).unwrap_or(false);
+        if !parent_ok {
+            return Err(format!("Folder does not exist for sidecar: {}", file.path));
         }
         fs::write(&path, &file.contents)
             .map_err(|e| format!("Failed to write sidecar {}: {}", file.path, e))?;
@@ -728,7 +1058,6 @@ pub fn run() {
         .manage(VaultState::default())
         .invoke_handler(tauri::generate_handler![
             init_vault,
-            get_vault,
             read_json,
             write_json,
             list_json,
@@ -761,7 +1090,9 @@ pub fn run() {
                 let _ = app_handle.emit("filmlogpro://flush-before-exit", ());
                 let app = app_handle.clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(900));
+                    // Give the webview time to flush queued writes and call
+                    // finish_exit; this is only a safety net for a hung UI.
+                    std::thread::sleep(std::time::Duration::from_millis(5000));
                     app.exit(0);
                 });
             }
@@ -784,8 +1115,7 @@ mod tests {
     fn init_seeds_vault() {
         let root = temp_root("init");
         let info = init_vault_at(&root).unwrap();
-        assert_eq!(info.rolls, 0);
-        assert_eq!(info.sessions, 0);
+        assert_eq!(info.path, root.to_string_lossy());
         assert!(root.join("Rolls").is_dir());
         assert!(root.join("Dev Sessions").is_dir());
         assert!(root.join("Trash").is_dir());
@@ -841,6 +1171,28 @@ mod tests {
         let items = list_trash_at(&root).unwrap();
         assert_eq!(items.len(), 2);
         assert_ne!(items[0].name, items[1].name);
+        assert!(items.iter().all(|item| item.name.ends_with(".json")));
+
+        // Restoring the colliding trashed file must reproduce a valid `.json`
+        // file with the original name so the vault keeps seeing it.
+        let collided = items
+            .iter()
+            .find(|item| item.name != "Rolls__same.json")
+            .unwrap();
+        restore_from_trash_at(&root, &collided.name).unwrap();
+        assert!(root.join("Rolls").join("same.json").is_file());
+        assert_eq!(count_json_files(&root.join("Rolls")), 1);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn legacy_collision_trash_name_restores_json() {
+        let root = temp_root("legacytrash");
+        init_vault_at(&root).unwrap();
+        let legacy_name = "Rolls__same.json-1700000000000";
+        fs::write(root.join("Trash").join(legacy_name), r#"{"number": 1}"#).unwrap();
+        restore_from_trash_at(&root, legacy_name).unwrap();
+        assert!(root.join("Rolls").join("same.json").is_file());
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -914,6 +1266,45 @@ mod tests {
         assert_eq!(dirs.len(), 1);
         let saved = fs::read_to_string(dirs[0].join(GEAR_FILE)).unwrap();
         assert!(saved.contains("c1"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn restore_oldest_backup_when_backup_list_is_full() {
+        let root = temp_root("restoreoldest");
+        init_vault_at(&root).unwrap();
+        let dir = root.join(".filmlogpro").join("backups");
+        for stamp in 1..=10u128 {
+            let backup = dir.join(format!("backup-{}", stamp));
+            fs::create_dir_all(&backup).unwrap();
+            fs::write(backup.join(GEAR_FILE), format!(r#"{{"marker":{}}}"#, stamp)).unwrap();
+        }
+        let restored = restore_backup_at(&root, "backup-1").unwrap();
+        assert_eq!(restored, 1);
+        assert!(dir.join("backup-1").is_dir());
+        let gear = fs::read_to_string(root.join(GEAR_FILE)).unwrap();
+        assert!(gear.contains(r#""marker":1"#));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn list_json_reports_read_errors() {
+        let root = temp_root("listerr");
+        init_vault_at(&root).unwrap();
+        fs::remove_dir_all(root.join("Rolls")).unwrap();
+        assert!(list_json_at(&root, "Rolls").is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn write_xmp_sidecars_reports_missing_folder() {
+        let root = temp_root("xmp");
+        let missing = root.join("missing").join("frame.xmp");
+        let result = write_xmp_sidecars(vec![SidecarFile {
+            path: missing.to_string_lossy().to_string(),
+            contents: "<x/>".to_string(),
+        }]);
+        assert!(result.is_err());
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1009,11 +1400,39 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
+    fn sample_roll(id: &str) -> serde_json::Value {
+        serde_json::json!({
+            "id": id,
+            "number": 7,
+            "stockRef": "portra400",
+            "stockName": "Kodak Portra 400",
+            "ei": 400,
+            "format": "135",
+            "dateLoaded": "2026-01-01",
+            "status": "loaded",
+            "pushStops": 0,
+            "frames": [
+                { "index": 1, "rating": 0, "keeper": false, "tags": [] }
+            ]
+        })
+    }
+
+    fn sample_session(id: &str, roll_id: &str) -> serde_json::Value {
+        serde_json::json!({
+            "id": id,
+            "date": "2026-01-02",
+            "kind": "self",
+            "developer": "D-76",
+            "rolls": [roll_id],
+            "results": [{ "rollId": roll_id, "verdict": "spot-on" }]
+        })
+    }
+
     #[test]
     fn import_bundle_validates_before_backup() {
         let root = temp_root("bundleinvalid");
         init_vault_at(&root).unwrap();
-        write_json_at(&root, "Rolls/r1.json", &serde_json::json!({ "id": "r1" })).unwrap();
+        write_json_at(&root, "Rolls/r1.json", &sample_roll("r1")).unwrap();
         let bad_path = root.join("bad.json");
 
         fs::write(&bad_path, "{ not json").unwrap();
@@ -1026,6 +1445,47 @@ mod tests {
         assert!(list_backups_at(&root).unwrap().is_empty());
         assert!(root.join("Rolls").join("r1.json").is_file());
 
+        // Structurally invalid gear / roll entries are rejected before any backup or trash.
+        let invalid_gear = serde_json::json!({
+            "gear": {},
+            "chemistry": { "filmStock": [], "chemistry": [], "shoppingList": [] },
+            "rolls": [],
+            "sessions": []
+        });
+        fs::write(&bad_path, invalid_gear.to_string()).unwrap();
+        assert!(import_bundle_at(&root, &bad_path.to_string_lossy()).is_err());
+
+        let invalid_roll = serde_json::json!({
+            "gear": { "cameras": [], "lenses": [], "maintenance": [] },
+            "chemistry": { "filmStock": [], "chemistry": [], "shoppingList": [] },
+            "rolls": [{ "id": "new" }],
+            "sessions": []
+        });
+        fs::write(&bad_path, invalid_roll.to_string()).unwrap();
+        assert!(import_bundle_at(&root, &bad_path.to_string_lossy()).is_err());
+
+        let duplicate_roll = serde_json::json!({
+            "gear": { "cameras": [], "lenses": [], "maintenance": [] },
+            "chemistry": { "filmStock": [], "chemistry": [], "shoppingList": [] },
+            "rolls": [sample_roll("dup"), sample_roll("dup")],
+            "sessions": []
+        });
+        fs::write(&bad_path, duplicate_roll.to_string()).unwrap();
+        assert!(import_bundle_at(&root, &bad_path.to_string_lossy()).is_err());
+
+        let traversal_id = serde_json::json!({
+            "gear": { "cameras": [], "lenses": [], "maintenance": [] },
+            "chemistry": { "filmStock": [], "chemistry": [], "shoppingList": [] },
+            "rolls": [sample_roll("../evil")],
+            "sessions": []
+        });
+        fs::write(&bad_path, traversal_id.to_string()).unwrap();
+        assert!(import_bundle_at(&root, &bad_path.to_string_lossy()).is_err());
+
+        assert!(list_backups_at(&root).unwrap().is_empty());
+        assert!(root.join("Rolls").join("r1.json").is_file());
+        assert!(list_trash_at(&root).unwrap().is_empty());
+
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1033,21 +1493,21 @@ mod tests {
     fn import_bundle_trashes_replaced_files() {
         let root = temp_root("bundle");
         init_vault_at(&root).unwrap();
-        write_json_at(&root, "Rolls/old.json", &serde_json::json!({ "id": "old" })).unwrap();
+        write_json_at(&root, "Rolls/old.json", &sample_roll("old")).unwrap();
         write_json_at(
             &root,
             "Dev Sessions/olds.json",
-            &serde_json::json!({ "id": "olds" }),
+            &sample_session("olds", "old"),
         )
         .unwrap();
         let bundle_path = root.join("bundle.json");
         fs::write(
             &bundle_path,
             serde_json::json!({
-                "gear": { "cameras": [1] },
-                "chemistry": { "filmStock": [] },
-                "rolls": [{ "id": "new" }],
-                "sessions": [{ "id": "news" }]
+                "gear": { "cameras": [1], "lenses": [], "maintenance": [] },
+                "chemistry": { "filmStock": [], "chemistry": [], "shoppingList": [] },
+                "rolls": [sample_roll("new")],
+                "sessions": [sample_session("news", "new")]
             })
             .to_string(),
         )

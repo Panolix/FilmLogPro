@@ -5,6 +5,7 @@ import { stockById } from "../../stocks";
 import { statusBadgeClass } from "../rolls/RollsScreen";
 import { dashboardStatusText } from "../../statusLabels";
 import { onActivate } from "../../utils/a11y";
+import { capacityLevel } from "../../utils/chemistry";
 
 export default function Dashboard() {
   const t = useT();
@@ -12,7 +13,6 @@ export default function Dashboard() {
   const rolls = useStore((s) => s.rolls);
   const gear = useStore((s) => s.gear);
   const chemistry = useStore((s) => s.chemistry);
-  const lang = useStore((s) => s.lang);
   const openRoll = useStore((s) => s.openRoll);
   const openFrame = useStore((s) => s.openFrame);
   const setPaletteOpen = useStore((s) => s.setPaletteOpen);
@@ -29,14 +29,18 @@ export default function Dashboard() {
       .flatMap((r) => r.frames.filter((f) => f.keeper).map((f) => ({ roll: r, frame: f })))
       .sort((a, b) => b.roll.number - a.roll.number)
       .slice(0, 4);
-    const alerts = (chemistry?.chemistry ?? [])
-      .filter((c) => c.capacityRolls && c.usedRolls >= c.capacityRolls * 0.75)
-      .map((c) => ({
-        id: c.id,
-        text: `${c.name} ${tGlobal("at")} ${Math.round((c.usedRolls / (c.capacityRolls ?? 1)) * 100)}% ${tGlobal("capacity")}`,
-      }));
-    return { loaded, awaiting, keeperRate, active, recentKeepers, alerts };
-  }, [rolls, chemistry, lang]);
+    return { loaded, awaiting, keeperRate, active, recentKeepers };
+  }, [rolls]);
+
+  const alerts = (chemistry?.chemistry ?? [])
+    .filter((c) => {
+      const level = capacityLevel(c.capacityRolls, c.usedRolls);
+      return level === "watch" || level === "exhausted";
+    })
+    .map((c) => ({
+      id: c.id,
+      text: `${c.name} ${tGlobal("at")} ${Math.round((c.usedRolls / (c.capacityRolls ?? 1)) * 100)}% ${tGlobal("capacity")}`,
+    }));
 
   const cameraName = (id?: string): string => {
     if (!id) return "—";
@@ -78,11 +82,11 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {data.alerts.length > 0 && (
+      {alerts.length > 0 && (
         <section>
           <div className="section-head"><h2>{t("Attention")}</h2></div>
           <div className="row-list">
-            {data.alerts.map((alert) => (
+            {alerts.map((alert) => (
               <div className="row-item" key={alert.id}>
                 <div className="grow"><div className="title">{alert.text}</div></div>
                 <span className="res res-warn">{t("Watch")}</span>

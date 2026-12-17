@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { BW_DEVELOPERS, stockById } from "../../stocks";
@@ -7,6 +7,8 @@ import { verdictText } from "../../statusLabels";
 import { onActivate } from "../../utils/a11y";
 import { buildCalibration, formatDelta, formatTime, isTimeAdjusted } from "../../utils/calibration";
 import { confirmAction, notify } from "../../feedback";
+import { localDateISO } from "../../utils/date";
+import { parseOptionalNumber } from "../../utils/number";
 import type { DevSession } from "../../types";
 
 const VERDICTS = ["spot-on", "dense", "thin", "lab-ok"] as const;
@@ -25,7 +27,7 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
 
   const candidates = (rolls ?? []).filter((r) => r.status === "shot");
   const [kind, setKind] = useState<"self" | "lab">("self");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(localDateISO());
   const [developer, setDeveloper] = useState(BW_DEVELOPERS[0]);
   const [dilution, setDilution] = useState("");
   const [tempC, setTempC] = useState("20");
@@ -48,8 +50,31 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
     });
   };
 
+  const selectKind = (nextKind: "self" | "lab") => {
+    setKind(nextKind);
+    const fromDefault = nextKind === "lab" ? "spot-on" : "lab-ok";
+    const toDefault = nextKind === "lab" ? "lab-ok" : "spot-on";
+    setPicked((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).map(([id, verdict]) => [
+          id,
+          verdict === fromDefault ? toDefault : verdict,
+        ])
+      )
+    );
+  };
+
   const submit = async () => {
     if (pickedIds.length === 0) return;
+    const parsedTemp = parseOptionalNumber(tempC, { min: -50 });
+    if (!parsedTemp.ok) {
+      notify(t("Enter a valid number."), "danger");
+      return;
+    }
+    if (kind === "self" && !developer.trim()) {
+      notify(t("Enter a developer name."), "danger");
+      return;
+    }
     setSaving(true);
     try {
       await createSession({
@@ -57,7 +82,7 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
         kind,
         developer: kind === "lab" ? (labName.trim() || "Lab") : developer.trim(),
         dilution: dilution.trim() || undefined,
-        tempC: kind === "self" && tempC ? Number(tempC) : undefined,
+        tempC: kind === "self" ? parsedTemp.value : undefined,
         time: time.trim() || undefined,
         stockTime: stockTime.trim() || undefined,
         agitation: agitation.trim() || undefined,
@@ -76,8 +101,8 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t("Log development session")} onClose={onClose}>
       <div className="seg" style={{ marginBottom: 14 }}>
-        <button type="button" className={kind === "self" ? "on" : ""} onClick={() => setKind("self")} aria-pressed={kind === "self"}>{t("Self-developed")}</button>
-        <button type="button" className={kind === "lab" ? "on" : ""} onClick={() => setKind("lab")} aria-pressed={kind === "lab"}>{t("Lab")}</button>
+        <button type="button" className={kind === "self" ? "on" : ""} onClick={() => selectKind("self")} aria-pressed={kind === "self"}>{t("Self-developed")}</button>
+        <button type="button" className={kind === "lab" ? "on" : ""} onClick={() => selectKind("lab")} aria-pressed={kind === "lab"}>{t("Lab")}</button>
       </div>
       <div className="form-grid">
         <label className="form-field">
@@ -212,13 +237,25 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
   };
 
   const submit = async () => {
+    const parsedTemp = parseOptionalNumber(tempC, { min: -50 });
+    if (!parsedTemp.ok) {
+      notify(t("Enter a valid number."), "danger");
+      return;
+    }
+    if (!developer.trim()) {
+      notify(
+        session.kind === "lab" ? t("Enter a lab name.") : t("Enter a developer name."),
+        "danger"
+      );
+      return;
+    }
     setSaving(true);
     try {
       await updateSession(session.id, {
         date,
         developer: session.kind === "lab" ? (developer.trim() || "Lab") : developer.trim(),
         dilution: dilution.trim() || undefined,
-        tempC: tempC ? Number(tempC) : undefined,
+        tempC: parsedTemp.value,
         time: time.trim() || undefined,
         stockTime: stockTime.trim() || undefined,
         agitation: agitation.trim() || undefined,
@@ -327,14 +364,17 @@ export default function DevLogScreen() {
   const [showNew, setShowNew] = useState(false);
   const [editing, setEditing] = useState<DevSession | null>(null);
 
-  const rollStock = (id: string): string => {
-    const roll = (rolls ?? []).find((r) => r.id === id);
-    return roll ? stockById(roll.stockRef).name : t("Unknown film");
-  };
+  const rollStock = useCallback(
+    (id: string): string => {
+      const roll = (rolls ?? []).find((r) => r.id === id);
+      return roll ? stockById(roll.stockRef).name : t("Unknown film");
+    },
+    [rolls, t]
+  );
 
   const calibration = useMemo(
     () => buildCalibration(sessions ?? [], rollStock),
-    [sessions, rolls]
+    [sessions, rollStock]
   );
 
   const selfRolls = (sessions ?? []).reduce((n, s) => (s.kind === "self" ? n + s.rolls.length : n), 0);
@@ -437,7 +477,12 @@ export default function DevLogScreen() {
                       confirmLabel: t("Move to Trash"),
                       danger: true,
                     });
-                    if (ok) await deleteSession(session.id);
+                    if (!ok) return;
+                    try {
+                      await deleteSession(session.id);
+                    } catch (error) {
+                      notify(`${t("Failed")}: ${error}`, "danger");
+                    }
                   }}
                 >
                   {t("Delete")}

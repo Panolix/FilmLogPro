@@ -2,11 +2,22 @@ import type { DevSession } from "../types";
 
 export function parseTime(value?: string): number | null {
   if (!value) return null;
-  const parts = value.trim().split(":").map((p) => Number(p));
-  if (parts.some((n) => Number.isNaN(n))) return null;
-  if (parts.length === 2) return parts[0] * 60 + parts[1];
-  if (parts.length === 1) return parts[0];
-  return null;
+  const rawParts = value.trim().split(":");
+  if (rawParts.length !== 1 && rawParts.length !== 2) return null;
+  const parts: number[] = [];
+  for (const part of rawParts) {
+    const trimmed = part.trim();
+    if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed < 0) return null;
+    parts.push(parsed);
+  }
+  if (parts.length === 2) {
+    const [minutes, seconds] = parts;
+    if (seconds >= 60) return null;
+    return minutes * 60 + seconds;
+  }
+  return parts[0];
 }
 
 export interface CalibrationRow {
@@ -27,6 +38,7 @@ export function buildCalibration(
   const ordered = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
   for (const session of ordered) {
     if (session.kind !== "self") continue;
+    const seenInSession = new Set<string>();
     for (const result of session.results) {
       const stockName = rollStock(result.rollId);
       const key = `${stockName}::${session.developer}`;
@@ -39,7 +51,11 @@ export function buildCalibration(
         sessions: 0,
         latestVerdict: "spot-on",
       };
-      row.sessions += 1;
+      // A multi-roll tank is still one session for this film/developer pair.
+      if (!seenInSession.has(key)) {
+        seenInSession.add(key);
+        row.sessions += 1;
+      }
       const stock = parseTime(session.stockTime);
       if (stock != null) row.stockTime = stock;
       const mine = parseTime(session.time);
@@ -57,7 +73,7 @@ export function isTimeAdjusted(row: CalibrationRow): boolean {
 }
 
 export function formatTime(seconds: number | null): string {
-  if (seconds == null) return "—";
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return "—";
   const total = Math.round(seconds);
   const minutes = Math.floor(total / 60);
   const rest = total % 60;

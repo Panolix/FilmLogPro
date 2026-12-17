@@ -24,13 +24,17 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 
 ## Installation
 
-Installers are on the [Releases](https://github.com/Panolix/FilmLogPro/releases) page. Release assets vary by platform: Windows ships a per-user NSIS `.exe` installer, macOS a `.dmg`, and Linux `.deb`, `.rpm` and `.AppImage` packages.
+Installers are on the [Releases](https://github.com/Panolix/FilmLogPro/releases) page. Release assets vary by platform: Windows ships a per-user NSIS `.exe` installer, macOS an Apple Silicon (arm64) `.dmg`, and Linux `.deb`, `.rpm` and `.AppImage` packages.
+
+> **macOS:** FilmLogPro requires Apple Silicon (M-series / arm64). Intel Macs are no longer supported.
+
+Everything needed to run is bundled in the installer: the compiled app, frontend bundle, Inter font, icons, license documents, and on Windows the WebView2 offline installer (so setup works without downloading runtime components). FilmLogPro does not download models, weights or other files at runtime, and no Node.js/Rust toolchain is needed on the target machine.
 
 > **Unsigned builds.** Windows SmartScreen may warn about an unknown publisher; verify the installer against `SHA256SUMS.txt`. On macOS, if Gatekeeper reports the app as damaged, move `FilmLogPro.app` to `/Applications` and run `xattr -cr /Applications/FilmLogPro.app`, then open it normally.
 
 ## Build from source
 
-Requires Node.js 20.19+, a recent stable Rust toolchain and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+Requires Node.js 20.19+, a recent stable Rust toolchain and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). On macOS, only Apple Silicon (arm64) builds are supported.
 
 ```bash
 git clone https://github.com/Panolix/FilmLogPro.git

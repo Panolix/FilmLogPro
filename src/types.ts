@@ -8,7 +8,7 @@ export type Screen =
 
 export type RollStatus = "loaded" | "shot" | "developed" | "scanned" | "archived";
 
-export type FilmProcess = "bw" | "c41" | "e6";
+export type FilmProcess = "bw" | "c41" | "e6" | "ecn2";
 
 export interface Camera {
   id: string;
@@ -54,19 +54,9 @@ export interface GearData {
   maintenance: MaintenanceEntry[];
 }
 
-export interface FilmStock {
-  id: string;
-  brand: string;
-  name: string;
-  process: FilmProcess;
-  boxIso: number;
-  colorChip: string;
-}
-
 export interface FrameExposure {
   aperture?: string;
   shutter?: string;
-  ei?: number;
 }
 
 export interface Frame {
@@ -104,7 +94,7 @@ export interface Roll {
   location?: string;
   notes?: string;
   dev?: RollDevInfo;
-  lab?: { labName: string; sentDate?: string; cost?: number };
+  lab?: { labName: string; cost?: number };
   scanFolder?: string;
   archive?: { binder: string; page: string };
   defaultExposure?: FrameExposure;
@@ -116,7 +106,6 @@ export type DevVerdict = "dense" | "spot-on" | "thin" | "lab-ok";
 export interface DevSessionResult {
   rollId: string;
   verdict: DevVerdict;
-  notes?: string;
 }
 
 export interface DevSession {
@@ -142,8 +131,6 @@ export type ChemistryKind =
   | "stop"
   | "other";
 
-export type ChemistryStatus = "active" | "watch" | "standby" | "empty";
-
 export interface ChemistryItem {
   id: string;
   name: string;
@@ -152,7 +139,6 @@ export interface ChemistryItem {
   dilution?: string;
   capacityRolls?: number;
   usedRolls: number;
-  status: ChemistryStatus;
   pricePerRoll?: number;
   notes?: string;
 }
@@ -179,6 +165,4 @@ export interface ChemistryData {
 
 export interface VaultInfo {
   path: string;
-  rolls: number;
-  sessions: number;
 }

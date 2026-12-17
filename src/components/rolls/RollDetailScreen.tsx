@@ -11,7 +11,9 @@ import { statusBadgeClass } from "./RollsScreen";
 import { rollStatusText } from "../../statusLabels";
 import { useT, pluralText } from "../../i18n";
 import { onActivate } from "../../utils/a11y";
-import { confirmAction, notify } from "../../feedback";
+import { parseOptionalNumber } from "../../utils/number";
+import { sidecarBaseName } from "../../utils/sidecar";
+import { confirmAction, notify, useFeedback } from "../../feedback";
 import type { Frame, Roll } from "../../types";
 
 function FrameStars({
@@ -121,18 +123,28 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
+    const cost = parseOptionalNumber(labCost, { min: 0 });
+    const temp = parseOptionalNumber(tempC, { min: -50 });
+    if (!cost.ok || !temp.ok) {
+      notify(t("Enter a valid number."), "danger");
+      return;
+    }
+    if (kind === "self" && !developer.trim()) {
+      notify(t("Enter a developer name."), "danger");
+      return;
+    }
     setSaving(true);
     try {
       if (kind === "lab") {
         await setDeveloped(roll.id, { developer: "" }, {
           labName: labName.trim() || "Lab",
-          cost: labCost ? Number(labCost) : undefined,
+          cost: cost.value,
         });
       } else {
         await setDeveloped(roll.id, {
           developer: developer.trim(),
           dilution: dilution.trim() || undefined,
-          tempC: tempC ? Number(tempC) : undefined,
+          tempC: temp.value,
           time: time.trim() || undefined,
           sessionRef: null,
         });
@@ -193,7 +205,11 @@ function DevModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       )}
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
-        <button className="btn primary" onClick={() => void submit()} disabled={saving}>
+        <button
+          className="btn primary"
+          onClick={() => void submit()}
+          disabled={saving || (kind === "self" && !developer.trim())}
+        >
           {saving ? t("Saving…") : t("Mark developed")}
         </button>
       </div>
@@ -310,6 +326,8 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
   const deleteRoll = useStore((s) => s.deleteRoll);
   const focusFrame = useStore((s) => s.focusFrame);
   const clearFocusFrame = useStore((s) => s.clearFocusFrame);
+  const paletteOpen = useStore((s) => s.paletteOpen);
+  const confirmOpen = useFeedback((s) => s.confirm !== null);
 
   const [selectedFrame, setSelectedFrame] = useState<number | null>(null);
   const [modal, setModal] = useState<"none" | "dev" | "archive" | "defaults" | "edit">("none");
@@ -398,29 +416,66 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
     void updateRoll(roll.id, { frames: [...roll.frames, nextFrame] });
   };
 
+  const runSafely = (task: () => Promise<unknown>) => {
+    void task().catch((error) => notify(`${t("Failed")}: ${error}`, "danger"));
+  };
+
+  const removeFrame = async (index: number) => {
+    const ok = await confirmAction(
+      `${t("Delete frame")} ${index}? ${t("Ratings and notes for it are lost.")}`,
+      { confirmLabel: t("Delete frame"), danger: true }
+    );
+    if (!ok) return;
+    setSelectedFrame(null);
+    runSafely(() => updateRoll(roll.id, { frames: roll.frames.filter((f) => f.index !== index) }));
+  };
+
   const writeSidecars = async () => {
     if (!roll.scanFolder) return;
     const targets = roll.frames.filter((f) => f.fileName?.trim());
     if (targets.length === 0) return;
+    const files: { path: string; contents: string }[] = [];
+    const seen = new Set<string>();
+    let skipped = 0;
+    for (const f of targets) {
+      const base = sidecarBaseName(f.fileName as string);
+      if (!base) {
+        skipped += 1;
+        continue;
+      }
+      const targetName = `${base}.xmp`;
+      if (seen.has(targetName)) {
+        skipped += 1;
+        continue;
+      }
+      seen.add(targetName);
+      const context = `Roll #${String(roll.number).padStart(3, "0")}, ${stockLabel(roll.stockRef)} @ EI ${roll.ei}${camera ? `, ${camera.name}` : ""}`;
+      const description = [f.note, context].filter(Boolean).join(" — ");
+      const subjects = f.tags.map((tag) => `<rdf:li>${escXml(tag)}</rdf:li>`).join("");
+      const xmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="${f.rating}" xmp:Label="${f.keeper ? "Keeper" : ""}" dc:description="${escXml(description)}">${f.tags.length ? `<dc:subject><rdf:Bag>${subjects}</rdf:Bag></dc:subject>` : ""}</rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>`;
+      files.push({
+        path: `${roll.scanFolder.replace(/[\\/]+$/, "")}/${targetName}`,
+        contents: xmp,
+      });
+    }
+    if (files.length === 0) {
+      notify(t("No valid frame file names for XMP sidecars."), "danger");
+      return;
+    }
+    const skippedNote = skipped > 0 ? ` (${skipped} ${t("skipped")})` : "";
     const ok = await confirmAction(
-      `${t("Write XMP sidecar files for")} ${targets.length} ${targets.length === 1 ? t("frame") : t("frames")}.\n\n${t("Existing sidecars with the same name are overwritten. Lightroom and other tools read these automatically.")}`,
+      `${t("Write XMP sidecar files for")} ${files.length} ${files.length === 1 ? t("frame") : t("frames")}${skippedNote}.\n\n${t("Existing sidecars with the same name are overwritten. Lightroom and other tools read these automatically.")}`,
       { confirmLabel: t("Write XMP sidecars") }
     );
     if (!ok) return;
     try {
-      const files = targets.map((f) => {
-        const base = (f.fileName as string).trim().replace(/\.[^.]+$/, "");
-        const context = `Roll #${String(roll.number).padStart(3, "0")}, ${stockLabel(roll.stockRef)} @ EI ${roll.ei}${camera ? `, ${camera.name}` : ""}`;
-        const description = [f.note, context].filter(Boolean).join(" — ");
-        const subjects = f.tags.map((tag) => `<rdf:li>${escXml(tag)}</rdf:li>`).join("");
-        const xmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="${f.rating}" xmp:Label="${f.keeper ? "Keeper" : ""}" dc:description="${escXml(description)}">${f.tags.length ? `<dc:subject><rdf:Bag>${subjects}</rdf:Bag></dc:subject>` : ""}</rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>`;
-        return {
-          path: `${roll.scanFolder!.replace(/[\\/]+$/, "")}/${base}.xmp`,
-          contents: xmp,
-        };
-      });
       const count = await repo.writeXmpSidecars(files);
-      notify(`${t("XMP sidecars written")}: ${count}`, "success");
+      notify(
+        skipped > 0
+          ? `${t("XMP sidecars written")}: ${count} · ${skipped} ${t("skipped")}`
+          : `${t("XMP sidecars written")}: ${count}`,
+        "success"
+      );
     } catch (error) {
       notify(`${t("XMP export failed")}: ${error}`, "danger");
     }
@@ -431,24 +486,28 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
       `${t("Delete roll")} #${String(roll.number).padStart(3, "0")}? ${t("It moves to the vault Trash.")}`,
       { confirmLabel: t("Delete roll"), danger: true }
     );
-    if (ok) await deleteRoll(roll.id);
+    if (!ok) return;
+    await runSafely(() => deleteRoll(roll.id));
   };
 
   const action: { label: string; run: () => void } | null =
     roll.status === "loaded"
-      ? { label: t("Mark fully shot"), run: () => void markShot(roll.id) }
+      ? { label: t("Mark fully shot"), run: () => runSafely(() => markShot(roll.id)) }
       : roll.status === "shot"
         ? { label: t("Log development…"), run: () => setModal("dev") }
         : roll.status === "developed"
           ? roll.scanFolder
-            ? { label: t("Mark scanned"), run: () => void updateRoll(roll.id, { status: "scanned" }) }
+            ? {
+                label: t("Mark scanned"),
+                run: () => runSafely(() => updateRoll(roll.id, { status: "scanned" })),
+              }
             : { label: t("Link scan folder…"), run: () => void linkFolder() }
           : roll.status === "scanned"
             ? { label: t("Archive…"), run: () => setModal("archive") }
             : null;
 
   useEffect(() => {
-    if (roll.frames.length === 0 || modal !== "none") return;
+    if (roll.frames.length === 0 || modal !== "none" || confirmOpen || paletteOpen) return;
     const handler = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
@@ -495,7 +554,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [roll.frames, selectedFrame, modal, patchFrame]);
+  }, [roll.frames, selectedFrame, modal, patchFrame, confirmOpen, paletteOpen]);
 
   return (
     <>
@@ -594,7 +653,12 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
 
       {frame && (
         <div className="panel frame-editor" ref={frameEditorRef}>
-          <h3>{t("Frame")} {frame.index}</h3>
+          <div className="section-head" style={{ marginBottom: 0 }}>
+            <h3>{t("Frame")} {frame.index}</h3>
+            <button className="btn ghost" onClick={() => void removeFrame(frame.index)}>
+              {t("Delete frame")}
+            </button>
+          </div>
           <div className="kv">
             <span className="k">{t("Rating")}</span><FrameStars value={frame.rating} onChange={(v) => patchFrame({ rating: v })} />
             <span className="k">{t("Keeper")}</span>

@@ -8,9 +8,11 @@ import TrashModal from "./TrashModal";
 import BackupsModal from "./BackupsModal";
 import { ACCENTS, useStore } from "../../store";
 import { useT } from "../../i18n";
-import { repo } from "../../repo";
+import { repo, flushAllWrites } from "../../repo";
 import { stockLabel } from "../../stocks";
+import { accentText } from "../../statusLabels";
 import { onActivate } from "../../utils/a11y";
+import { localDateISO } from "../../utils/date";
 import { confirmAction, notify } from "../../feedback";
 
 function SegButton({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
@@ -91,12 +93,13 @@ function ExportJsonModal({ onClose }: { onClose: () => void }) {
 
   const run = async () => {
     const path = await save({
-      defaultPath: `filmlogpro-export-${new Date().toISOString().slice(0, 10)}.json`,
+      defaultPath: `filmlogpro-export-${localDateISO()}.json`,
       filters: [{ name: "JSON", extensions: ["json"] }],
     });
     if (!path) return;
     setSaving(true);
     try {
+      await flushAllWrites();
       await repo.exportBundle(path as string);
       notify(`${t("Exported to")} ${path}`, "success");
       onClose();
@@ -187,6 +190,9 @@ export default function SettingsScreen() {
     );
     if (!ok) return;
     try {
+      // Flush/retry pending writes BEFORE replacing vault contents so stale
+      // in-memory snapshots cannot land on top of the imported data.
+      await flushAllWrites();
       const count = await repo.importBundle(path as string);
       await reloadData();
       notify(`${t("Bundle restored")} — ${count}.`, "success");
@@ -198,7 +204,8 @@ export default function SettingsScreen() {
   const csvCell = (value: string, index: number): string => {
     // Spreadsheet apps still evaluate formulas inside quoted cells. Prefix
     // user-authored text that could be interpreted as a formula.
-    const numeric = index === 0 || index === 2 || index === 3 || index === 9 || index === 10;
+    const numericColumn = index === 0 || index === 2 || index === 3 || index === 9 || index === 10;
+    const numeric = numericColumn && /^-?\d+(\.\d+)?$/.test(value.trim());
     const cell = !numeric && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
     return `"${cell.replace(/"/g, '""')}"`;
   };
@@ -230,7 +237,7 @@ export default function SettingsScreen() {
     });
     const csv = [header, ...lines].join("\n");
     const path = await save({
-      defaultPath: `filmlogpro-rolls-${new Date().toISOString().slice(0, 10)}.csv`,
+      defaultPath: `filmlogpro-rolls-${localDateISO()}.csv`,
       filters: [{ name: "CSV", extensions: ["csv"] }],
     });
     if (!path) return;
@@ -286,8 +293,8 @@ export default function SettingsScreen() {
                     key={a.color}
                     className={`swatch${accent === a.color ? " on" : ""}`}
                     style={{ background: a.color }}
-                    title={t(a.name)}
-                    aria-label={t(a.name)}
+                    title={accentText(a.color)}
+                    aria-label={accentText(a.color)}
                     aria-pressed={accent === a.color}
                     onClick={() => void setAccent(a.color)}
                     role="button"

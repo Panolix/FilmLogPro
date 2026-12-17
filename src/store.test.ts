@@ -17,6 +17,7 @@ const moduleMocks = vi.hoisted(() => {
   return {
     newId: vi.fn(() => `generated-${++counter}`),
     flushQueuedWrites: vi.fn(async () => undefined),
+    flushAllWrites: vi.fn(async () => undefined),
     writeJsonQueued: vi.fn(async () => undefined),
     retryFailedWrites: vi.fn(async () => undefined),
     clearFailedWrites: vi.fn(),
@@ -228,7 +229,15 @@ describe("deleteSession", () => {
 });
 
 describe("deleteRoll", () => {
-  it("removes dangling references from dev sessions", async () => {    useStore.setState({
+  it("removes dangling references from dev sessions and adjusts chemistry usage", async () => {
+    useStore.setState({
+      chemistry: {
+        filmStock: [],
+        chemistry: [
+          { id: "c1", name: "D-76", kind: "bw-dev", usedRolls: 2 },
+        ],
+        shoppingList: [],
+      } as unknown as ChemistryData,
       rolls: [roll({ id: "r1", number: 1 }), roll({ id: "r2", number: 2 })],
       sessions: [
         session({
@@ -251,6 +260,100 @@ describe("deleteRoll", () => {
       "Dev Sessions/s1.json",
       expect.objectContaining({ id: "s1" })
     );
+    expect(useStore.getState().chemistry?.chemistry[0].usedRolls).toBe(1);
+  });
+});
+
+describe("updateSession", () => {
+  it("can clear optional fields while keeping omitted ones", async () => {
+    useStore.setState({
+      rolls: [],
+      chemistry: null,
+      sessions: [
+        session({
+          id: "s1",
+          dilution: "1+1",
+          tempC: 20,
+          time: "9:30",
+          stockTime: "9:00",
+          agitation: "4/min",
+          notes: "hello",
+          rolls: [],
+        }),
+      ],
+    });
+
+    await useStore.getState().updateSession("s1", {
+      dilution: undefined,
+      tempC: undefined,
+      time: undefined,
+      stockTime: undefined,
+      agitation: undefined,
+      notes: undefined,
+    });
+
+    const cleared = useStore.getState().sessions?.[0];
+    expect(cleared?.dilution).toBeUndefined();
+    expect(cleared?.tempC).toBeUndefined();
+    expect(cleared?.time).toBeUndefined();
+    expect(cleared?.stockTime).toBeUndefined();
+    expect(cleared?.agitation).toBeUndefined();
+    expect(cleared?.notes).toBeUndefined();
+
+    await useStore.getState().updateSession("s1", { date: "2026-03-01" });
+    const updated = useStore.getState().sessions?.[0];
+    expect(updated?.date).toBe("2026-03-01");
+    expect(updated?.developer).toBe("D-76");
+  });
+});
+
+describe("status transitions", () => {
+  it("only marks loaded rolls as shot", async () => {
+    useStore.setState({
+      rolls: [roll({ id: "r1", number: 1, status: "archived" })],
+    });
+    await useStore.getState().markShot("r1");
+    expect(useStore.getState().rolls?.[0].status).toBe("archived");
+    expect(moduleMocks.writeJsonQueued).not.toHaveBeenCalled();
+  });
+
+  it("clears stale lab info when developing a roll at home", async () => {
+    useStore.setState({
+      rolls: [
+        roll({
+          id: "r1",
+          number: 1,
+          status: "shot",
+          lab: { labName: "Old Lab", cost: 5 },
+        }),
+      ],
+    });
+    await useStore.getState().setDeveloped("r1", { developer: "D-76" });
+    const updated = useStore.getState().rolls?.[0];
+    expect(updated?.status).toBe("developed");
+    expect(updated?.lab).toBeUndefined();
+    expect(updated?.dev?.developer).toBe("D-76");
+  });
+});
+
+describe("deleteSession dangling references", () => {
+  it("clears sessionRef on scanned rolls without reverting their status", async () => {
+    useStore.setState({
+      chemistry: null,
+      sessions: [session({ id: "s1", rolls: ["r1"] })],
+      rolls: [
+        roll({
+          id: "r1",
+          number: 1,
+          status: "scanned",
+          dev: { developer: "D-76", sessionRef: "s1" },
+        }),
+      ],
+    });
+    await useStore.getState().deleteSession("s1");
+    const updated = useStore.getState().rolls?.[0];
+    expect(updated?.status).toBe("scanned");
+    expect(updated?.dev?.sessionRef).toBeNull();
   });
 });
 

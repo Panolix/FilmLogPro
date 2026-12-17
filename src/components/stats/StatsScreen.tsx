@@ -212,6 +212,7 @@ export default function StatsScreen() {
 
       <div className="panel" style={{ marginTop: 14 }}>
         <h2>{t("Costs (estimated from prices set in Darkroom)")}</h2>
+        <p className="import-note">{t("Estimated using current stock and chemistry prices.")}</p>
         <div className="stat-row" style={{ marginBottom: 0 }}>
           <div className="stat-card">
             <div className="label">{t("Film spend")}</div>

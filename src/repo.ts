@@ -21,9 +21,27 @@ export function setWriteErrorHandler(
 export async function retryFailedWrites(): Promise<void> {
   const entries = [...failedWrites.entries()];
   failedWrites.clear();
+  let firstError: unknown = null;
   for (const [relPath, value] of entries) {
-    await writeJsonQueued(relPath, value, 0);
+    try {
+      await writeJsonQueued(relPath, value, 0);
+    } catch (error) {
+      if (!failedWrites.has(relPath)) failedWrites.set(relPath, value);
+      if (firstError === null) firstError = error;
+    }
   }
+  if (firstError !== null) throw firstError;
+}
+
+/**
+ * Flushes coalesced writes and retries previously failed ones. Throws if any
+ * write still cannot be saved, leaving the failed entries queued for a later
+ * retry. Use before destructive vault operations so stale snapshots never
+ * land after the operation.
+ */
+export async function flushAllWrites(): Promise<void> {
+  await flushQueuedWrites();
+  await retryFailedWrites();
 }
 
 export function clearFailedWrites(): void {

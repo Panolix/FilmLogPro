@@ -28,9 +28,12 @@ third-party components are used at runtime, bundled, or used to build the app.
 - TypeScript: Apache-2.0 — <https://github.com/microsoft/TypeScript>
 - Vitest: MIT — <https://github.com/vitest-dev/vitest>
 
-### Tauri plugins
+### Tauri APIs and plugins
+- `@tauri-apps/api` — MIT OR Apache-2.0 — <https://github.com/tauri-apps/tauri>
 - `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-opener`, `@tauri-apps/plugin-store`
-- License: MIT OR Apache-2.0 — <https://github.com/tauri-apps/plugins-workspace>
+  — MIT OR Apache-2.0 — <https://github.com/tauri-apps/plugins-workspace>
+- `tauri-plugin-single-instance`, `tauri-plugin-window-state`
+  — MIT OR Apache-2.0 — <https://github.com/tauri-apps/plugins-workspace>
 
 ## Rust / JavaScript dependencies
 

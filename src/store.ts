@@ -2,9 +2,10 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { load } from "@tauri-apps/plugin-store";
-import { repo, newId, flushQueuedWrites, writeJsonQueued, retryFailedWrites, setWriteErrorHandler, clearFailedWrites } from "./repo";
+import { repo, newId, flushQueuedWrites, flushAllWrites, writeJsonQueued, retryFailedWrites, setWriteErrorHandler } from "./repo";
 import { tGlobal } from "./i18n";
 import { stockLabel } from "./stocks";
+import { localDateISO } from "./utils/date";
 import type {
   Camera,
   ChemistryData,
@@ -44,13 +45,16 @@ const EMPTY_CHEMISTRY: ChemistryData = { filmStock: [], chemistry: [], shoppingL
 const rollPath = (id: string) => `Rolls/${id}.json`;
 const sessionPath = (id: string) => `Dev Sessions/${id}.json`;
 
-async function quarantineFile(relPath: string, issues: string[]): Promise<void> {
+async function quarantineFile(relPath: string, issues: string[]): Promise<boolean> {
+  let moved = false;
   try {
     await repo.quarantineFile(relPath);
+    moved = true;
   } catch {
     // The file could not be moved (missing/permissions) — still report it.
   }
   issues.push(relPath);
+  return moved;
 }
 
 async function loadVaultData(): Promise<{
@@ -66,7 +70,8 @@ async function loadVaultData(): Promise<{
       return await repo.readJson<T>(rel);
     } catch (error) {
       if (!isCorruptJsonError(error)) throw error;
-      await quarantineFile(rel, issues);
+      const moved = await quarantineFile(rel, issues);
+      if (!moved) throw error;
       await repo.writeJson(rel, fallback).catch(() => undefined);
       return fallback;
     }
@@ -249,7 +254,7 @@ async function maybeAutoBackup(setting: AutoBackupSetting): Promise<void> {
     const latest = backups.reduce((max, b) => Math.max(max, b.created_ms), 0);
     const intervalMs = (setting === "daily" ? 1 : 7) * 24 * 3600 * 1000;
     if (Date.now() - latest > intervalMs) {
-      await flushQueuedWrites();
+      await flushAllWrites();
       await repo.backupVault();
     }
   } catch {
@@ -397,7 +402,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   setAccent: async (color, persist = true) => {
-    applyAccent(color);
+    applyTheme(get().theme, color);
     set({ accent: color });
     if (persist) {
       try {
@@ -488,8 +493,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   switchVault: async (path) => {
-    await flushQueuedWrites();
-    clearFailedWrites();
+    await flushAllWrites();
     const previousPath = get().vaultPath;
     const info = await initVault(path);
     let loaded: Awaited<ReturnType<typeof loadVaultData>>;
@@ -530,7 +534,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   backupVault: async () => {
-    await flushQueuedWrites();
+    await flushAllWrites();
     return repo.backupVault();
   },
 
@@ -651,12 +655,11 @@ export const useStore = create<AppState>((set, get) => ({
     if (get().selectedRollId === id) set({ selectedRollId: null });
 
     const sessions = get().sessions ?? [];
-    const affectedIds = new Set(
-      sessions
-        .filter((s) => s.rolls.includes(id) || s.results.some((r) => r.rollId === id))
-        .map((s) => s.id)
+    const affectedSessions = sessions.filter(
+      (s) => s.rolls.includes(id) || s.results.some((r) => r.rollId === id)
     );
-    if (affectedIds.size > 0) {
+    if (affectedSessions.length > 0) {
+      const affectedIds = new Set(affectedSessions.map((s) => s.id));
       const nextSessions = sessions.map((s) =>
         affectedIds.has(s.id)
           ? {
@@ -672,19 +675,51 @@ export const useStore = create<AppState>((set, get) => ({
           .filter((s) => affectedIds.has(s.id))
           .map((s) => repo.writeJson(sessionPath(s.id), s))
       );
+
+      // Keep chemistry usage consistent with the removed session references.
+      const chemistry = get().chemistry;
+      if (chemistry) {
+        const decrements = new Map<string, number>();
+        for (const session of affectedSessions) {
+          const removedCount = session.rolls.filter((rollId) => rollId === id).length;
+          if (removedCount <= 0) continue;
+          const match = chemistry.chemistry.find((c) => c.name === session.developer);
+          if (match) {
+            decrements.set(match.id, (decrements.get(match.id) ?? 0) + removedCount);
+          }
+        }
+        if (decrements.size > 0) {
+          await get().setChemistry({
+            ...chemistry,
+            chemistry: chemistry.chemistry.map((c) => {
+              const removed = decrements.get(c.id);
+              return removed
+                ? { ...c, usedRolls: Math.max(0, c.usedRolls - removed) }
+                : c;
+            }),
+          });
+        }
+      }
     }
   },
 
   markShot: async (id) => {
+    const roll = (get().rolls ?? []).find((r) => r.id === id);
+    if (!roll || roll.status !== "loaded") return;
     await get().updateRoll(id, {
       status: "shot",
-      dateFinished: new Date().toISOString().slice(0, 10),
+      dateFinished: localDateISO(),
     });
   },
 
   setDeveloped: async (id, dev, lab) => {
-    const patch: Partial<Roll> = { status: "developed", dev: lab ? undefined : dev };
-    if (lab) patch.lab = lab;
+    const roll = (get().rolls ?? []).find((r) => r.id === id);
+    if (!roll || roll.status !== "shot") return;
+    const patch: Partial<Roll> = {
+      status: "developed",
+      dev: lab ? undefined : dev,
+      lab: lab ? lab : undefined,
+    };
     await get().updateRoll(id, patch);
   },
 
@@ -696,6 +731,8 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   archiveRoll: async (id, binder, page) => {
+    const roll = (get().rolls ?? []).find((r) => r.id === id);
+    if (!roll || roll.status !== "scanned") return;
     await get().updateRoll(id, { status: "archived", archive: { binder, page } });
   },
 
@@ -725,6 +762,7 @@ export const useStore = create<AppState>((set, get) => ({
         if (data.kind === "self") {
           await get().updateRoll(item.rollId, {
             status: "developed",
+            lab: undefined,
             dev: {
               developer: data.developer,
               dilution: data.dilution,
@@ -738,6 +776,7 @@ export const useStore = create<AppState>((set, get) => ({
           const existingLab = roll.lab;
           await get().updateRoll(item.rollId, {
             status: "developed",
+            dev: undefined,
             lab: {
               labName: data.labName || existingLab?.labName || "Lab",
               cost: existingLab?.cost,
@@ -783,12 +822,17 @@ export const useStore = create<AppState>((set, get) => ({
       }
     }
     if (session && session.kind === "self") {
-      const revertIds = session.rolls.filter((rollId) => {
-        const roll = (get().rolls ?? []).find((r) => r.id === rollId);
-        return roll?.status === "developed" && roll.dev?.sessionRef === session.id;
-      });
+      const linkedRolls = (get().rolls ?? []).filter(
+        (roll) => roll.dev?.sessionRef === session.id
+      );
       await Promise.all(
-        revertIds.map((rollId) => get().updateRoll(rollId, { status: "shot", dev: undefined }))
+        linkedRolls.map((roll) =>
+          roll.status === "developed"
+            ? get().updateRoll(roll.id, { status: "shot", dev: undefined })
+            : get().updateRoll(roll.id, {
+                dev: { ...roll.dev!, sessionRef: null },
+              })
+        )
       );
     }
   },
@@ -797,16 +841,18 @@ export const useStore = create<AppState>((set, get) => ({
     const current = get().sessions ?? [];
     const session = current.find((s) => s.id === id);
     if (!session) return;
+    // Optional fields can be cleared: only an omitted key keeps the old value,
+    // while an explicit `undefined` clears it.
     const next: DevSession = {
       ...session,
       date: patch.date ?? session.date,
       developer: patch.developer ?? session.developer,
-      dilution: patch.dilution ?? session.dilution,
-      tempC: patch.tempC ?? session.tempC,
-      time: patch.time ?? session.time,
-      stockTime: patch.stockTime ?? session.stockTime,
-      agitation: patch.agitation ?? session.agitation,
-      notes: patch.notes ?? session.notes,
+      dilution: "dilution" in patch ? patch.dilution : session.dilution,
+      tempC: "tempC" in patch ? patch.tempC : session.tempC,
+      time: "time" in patch ? patch.time : session.time,
+      stockTime: "stockTime" in patch ? patch.stockTime : session.stockTime,
+      agitation: "agitation" in patch ? patch.agitation : session.agitation,
+      notes: "notes" in patch ? patch.notes : session.notes,
       results: patch.results
         ? patch.results.map((r) => ({ rollId: r.rollId, verdict: r.verdict as DevSession["results"][0]["verdict"] }))
         : session.results,

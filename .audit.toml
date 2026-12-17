@@ -1,0 +1,28 @@
+# AuditKit repository configuration for FilmLogPro.
+[audit]
+profile = "auto"
+mode = "standard"
+timeout_seconds = 300
+report_dir = ".audit"
+baseline = ".audit/baseline.json"
+verification_file = ".audit/verified.json"
+fail_on = ["critical", "high"]
+fail_on_mode = "new"
+fail_on_tool_error = true
+require_triage = false
+strict_coverage = false
+
+# Deep-mode test adapters (run with `auditkit run --mode deep`).
+[custom_tools.npm_test]
+command = ["npm", "test"]
+parser = "line"
+category = "tests"
+phases = ["deep"]
+accepts_paths = false
+
+[custom_tools.cargo_test]
+command = ["cargo", "test", "--manifest-path", "src-tauri/Cargo.toml"]
+parser = "line"
+category = "tests"
+phases = ["deep"]
+accepts_paths = false

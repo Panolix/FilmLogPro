@@ -7,17 +7,33 @@ interface ModalProps {
   children: ReactNode;
 }
 
+let nextModalId = 1;
+const modalStack: number[] = [];
+
 export default function Modal({ title, onClose, children }: ModalProps) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
+  const idRef = useRef(0);
+  if (idRef.current === 0) idRef.current = nextModalId++;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
+    const id = idRef.current;
+    modalStack.push(id);
     const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      // Only the top-most mounted modal reacts to Escape.
+      if (event.key !== "Escape" || modalStack[modalStack.length - 1] !== id) return;
+      event.stopPropagation();
+      onCloseRef.current();
     };
     window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener("keydown", handler);
+      const index = modalStack.lastIndexOf(id);
+      if (index >= 0) modalStack.splice(index, 1);
+    };
+  }, []);
 
   useEffect(() => {
     const panel = ref.current;
