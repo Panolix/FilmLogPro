@@ -1,7 +1,7 @@
 {
   "name": "filmlogpro",
   "private": true,
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Local-first, privacy-focused darkroom logbook for film photographers with gear, rolls, manual frame logging, development calibration, chemistry inventory, backups, and stats",
   "author": "Panagiotis Smponias <info@cityframe-photography.com>",
   "license": "CC-BY-NC-SA-4.0",

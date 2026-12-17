@@ -11,7 +11,7 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-blue.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 ![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 
-**Current release: v1.0.4** — [release notes](RELEASE_NOTES_v1.0.4.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
+**Current release: v1.0.5** — [release notes](RELEASE_NOTES_v1.0.5.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 
 ## Features
 
@@ -48,7 +48,7 @@ The canonical Windows installer can be packaged with `npm run release:windows`.
 
 ## Documentation
 
-- [Release notes for v1.0.4](RELEASE_NOTES_v1.0.4.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
+- [Release notes for v1.0.5](RELEASE_NOTES_v1.0.5.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 - [Historical notes](docs/HISTORY.md)
 - [Third-party licenses](THIRD_PARTY_LICENSES.md)
 

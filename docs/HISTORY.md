@@ -4,7 +4,7 @@
 > status/handoff notes, audit follow-ups, and historical design-mockup notes. It describes
 > intermediate states and features that were later removed or changed, and is kept for history
 > only. For current behavior and release information, see [README](../README.md),
-> [RELEASE_NOTES_v1.0.4.md](../RELEASE_NOTES_v1.0.4.md), and
+> [RELEASE_NOTES_v1.0.5.md](../RELEASE_NOTES_v1.0.5.md), and
 > [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ## Timeline
@@ -48,6 +48,13 @@
   sidebar, Welcome and boot screens, and added the icon as the favicon.
 - **v1.0.4:** refreshed the app icon with the new 35mm canister-and-leader artwork across the
   Tauri/Windows Store PNGs, macOS `.icns` (all 10 sizes) and Windows `.ico` set.
+- **v1.0.5 — reliability, catalog & packaging:** fixed backup/trash restore edge cases, bundle
+  import validation + rollback, write-queue retry/flush ordering, session field clearing,
+  chemistry usage consistency and XMP sidecar safety; replaced the DeepL script with a static
+  hardcoded German dictionary; added more film stocks including Kodak Vision3 (ECN-2);
+  macOS is now Apple Silicon (arm64) only; Windows installer bundles the WebView2 offline
+  installer; refreshed dependencies (Tauri 2.13.1, Vite 8, React 19.3, TypeScript 5.9) and
+  added lint/quality gates.
 
 ## Historical design mockups
 
@@ -59,7 +66,7 @@ City Frame integrations shown there were later removed or changed.
 ## Where to look instead
 
 - Current user documentation: [README.md](../README.md)
-- Current release notes: [RELEASE_NOTES_v1.0.4.md](../RELEASE_NOTES_v1.0.4.md)
+- Current release notes: [RELEASE_NOTES_v1.0.5.md](../RELEASE_NOTES_v1.0.5.md)
 - Older versioned release notes: [`docs/releases/`](releases/) (current notes stay in the repository root)
 - Third-party and font licenses: [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)
 - License, attribution and commercial terms: [LICENSE](../LICENSE), [NOTICE](../NOTICE),
