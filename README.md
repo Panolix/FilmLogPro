@@ -11,26 +11,38 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-blue.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 ![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 
-**Current release: v1.0.6** — [release notes](RELEASE_NOTES_v1.0.6.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
+**Current release: v1.0.0** — [release notes](RELEASE_NOTES_v1.0.0.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 
 ## Features
 
-- **Local vault** — plain JSON files in a folder of your choice (`Rolls/`, `Dev Sessions/`, `gear.json`, `chemistry.json`). Scans are referenced in place, never copied, with optional XMP sidecars for Lightroom. A hidden `.filmlogpro/` folder holds rolling backups, pre-delete snapshots and quarantined unreadable files.
-- **Gear** — cameras and lenses with condition, serials and a maintenance log (CLA, light seals, shutter tests, batteries).
-- **Rolls** — lifecycle from `loaded` to `archived`; manual frame log with ratings, keeper flags, tags, notes, exposure overrides, a linked scan folder and negative archive location.
-- **Darkroom** — development sessions (multi-roll tanks and lab drop-offs), a personal calibration table built from your own result verdicts, developer capacity tracking with a shopping list, and film-stock inventory with expiry and low-stock status.
-- **Stats and search** — rolls by stock, camera usage, keeper rate per camera, monthly activity, estimated spend and cost per keeper; `Ctrl/Cmd+K` search across rolls, frames, gear and sessions.
-- **Backups and export** — manual and scheduled backups, restorable trash, JSON bundle import/export and CSV export.
+- **Local vault.** Plain JSON files in a folder of your choice (`Rolls/`, `Dev Sessions/`, `gear.json`, `chemistry.json`). Scans are referenced in place, never copied, with optional XMP sidecars for Lightroom. A hidden `.filmlogpro/` folder holds rolling backups, pre-delete snapshots and quarantined unreadable files.
+- **Gear.** Cameras and lenses with condition, serials and a maintenance log (CLA, light seals, shutter tests, batteries).
+- **Rolls.** Lifecycle from `loaded` to `archived`; manual frame log with ratings, keeper flags, tags, notes, exposure overrides, a linked scan folder and negative archive location.
+- **Darkroom.** Development sessions (multi-roll tanks and lab drop-offs), a personal calibration table built from your own result verdicts, developer capacity tracking with a shopping list, and film-stock inventory with expiry and low-stock status.
+- **Stats and search.** Rolls by stock, camera usage, keeper rate per camera, monthly activity, estimated spend and cost per keeper; `Ctrl/Cmd+K` search across rolls, frames, gear and sessions.
+- **Backups and export.** Manual and scheduled backups, restorable trash, JSON bundle import/export and CSV export.
 
 ## Installation
 
-Installers are on the [Releases](https://github.com/Panolix/FilmLogPro/releases) page. Release assets vary by platform: Windows ships a per-user NSIS `.exe` installer, macOS an Apple Silicon (arm64) `.dmg`, and Linux `.deb`, `.rpm` and `.AppImage` packages.
+Installers are available on the [Releases](https://github.com/Panolix/FilmLogPro/releases) page:
 
-> **macOS:** FilmLogPro requires Apple Silicon (M-series / arm64). Intel Macs are no longer supported.
+| Platform | Installer |
+| --- | --- |
+| Windows x64 | `FilmLogPro-<version>-windows-x64-setup.exe` — per-user NSIS installer; includes the WebView2 offline runtime |
+| macOS (Apple Silicon) | `FilmLogPro_<version>_aarch64.dmg` |
+| Linux x64 (Debian/Ubuntu) | `FilmLogPro_<version>_amd64.deb` |
 
-Everything needed to run is bundled in the installer: the compiled app, frontend bundle, Inter font, icons, license documents, and on Windows the WebView2 offline installer (so setup works without downloading runtime components). FilmLogPro does not download models, weights or other files at runtime, and no Node.js/Rust toolchain is needed on the target machine.
+On Linux, install the package with:
 
-> **Unsigned / not notarized builds.** Windows SmartScreen may warn about an unknown publisher; verify the installer against `SHA256SUMS.txt`. The macOS app bundle is ad-hoc signed (so Gatekeeper will not report it as damaged) but not notarized with an Apple Developer ID. On first launch, allow it via **System Settings → Privacy & Security → Open Anyway** (or right-click the app → **Open**). Terminal alternative: `xattr -cr /Applications/FilmLogPro.app`.
+```bash
+sudo apt install ./FilmLogPro_<version>_amd64.deb
+```
+
+> **macOS:** FilmLogPro requires Apple Silicon (M-series / arm64). Intel Macs are not supported.
+
+Everything needed to run is bundled in the installer: the compiled app, frontend bundle, Inter font, icons, license documents and, on Windows, the WebView2 offline installer. FilmLogPro does not download models, weights or other files at runtime, and no Node.js or Rust toolchain is needed on the target machine.
+
+> **Unsigned builds.** Windows SmartScreen may warn about an unknown publisher; choose **More info → Run anyway** if you downloaded the installer from this repository. The macOS app bundle is ad-hoc signed (so Gatekeeper will not report it as damaged) but not notarized. On first launch, allow it via **System Settings → Privacy & Security → Open Anyway** (or right-click the app → **Open**). Terminal alternative: `xattr -cr /Applications/FilmLogPro.app`.
 
 ## Build from source
 
@@ -44,11 +56,11 @@ npm run tauri dev     # development
 npm run tauri build   # platform bundles in src-tauri/target/release/bundle/
 ```
 
-The canonical Windows installer can be packaged with `npm run release:windows`.
+The canonical Windows installer can be packaged locally with `npm run release:windows`.
 
 ## Documentation
 
-- [Release notes for v1.0.6](RELEASE_NOTES_v1.0.6.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
+- [Release notes for v1.0.0](RELEASE_NOTES_v1.0.0.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 - [Historical notes](docs/HISTORY.md)
 - [Third-party licenses](THIRD_PARTY_LICENSES.md)
 

@@ -4,7 +4,7 @@
 > status/handoff notes, audit follow-ups, and historical design-mockup notes. It describes
 > intermediate states and features that were later removed or changed, and is kept for history
 > only. For current behavior and release information, see [README](../README.md),
-> [RELEASE_NOTES_v1.0.6.md](../RELEASE_NOTES_v1.0.6.md), and
+> [RELEASE_NOTES_v1.0.0.md](../RELEASE_NOTES_v1.0.0.md), and
 > [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ## Timeline
@@ -69,7 +69,7 @@ City Frame integrations shown there were later removed or changed.
 ## Where to look instead
 
 - Current user documentation: [README.md](../README.md)
-- Current release notes: [RELEASE_NOTES_v1.0.6.md](../RELEASE_NOTES_v1.0.6.md)
+- Current release notes: [RELEASE_NOTES_v1.0.0.md](../RELEASE_NOTES_v1.0.0.md)
 - Older versioned release notes: [`docs/releases/`](releases/) (current notes stay in the repository root)
 - Third-party and font licenses: [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)
 - License, attribution and commercial terms: [LICENSE](../LICENSE), [NOTICE](../NOTICE),
