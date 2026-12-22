@@ -17,7 +17,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
-    "lint": "eslint src",
+    "lint": "eslint src scripts vite.config.ts eslint.config.js --max-warnings=0",
     "sync:version": "node scripts/sync-version.mjs",
     "release:assets": "node scripts/release-assets.mjs",
     "release:windows": "tauri build --bundles nsis && node scripts/release-assets.mjs"

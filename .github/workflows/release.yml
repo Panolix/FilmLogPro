@@ -78,10 +78,10 @@ jobs:
         run: cargo fmt --check
         working-directory: src-tauri
       - name: clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri
       - name: cargo test
-        run: cargo test
+        run: cargo test --locked
         working-directory: src-tauri
 
   publish-tauri:

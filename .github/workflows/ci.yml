@@ -46,7 +46,7 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
       - name: cargo test
-        run: cargo test
+        run: cargo test --locked
         working-directory: src-tauri
       - name: rustfmt
         if: matrix.platform == 'ubuntu-24.04'
@@ -54,5 +54,5 @@ jobs:
         working-directory: src-tauri
       - name: clippy
         if: matrix.platform == 'ubuntu-24.04'
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri

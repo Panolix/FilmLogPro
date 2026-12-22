@@ -9,6 +9,7 @@ FilmLogPro is a local-first darkroom logbook for film photographers. It keeps yo
 Everything is stored as plain JSON on your machine: no account, cloud or subscription.
 
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-blue.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+[![CI](https://github.com/Panolix/FilmLogPro/actions/workflows/ci.yml/badge.svg)](https://github.com/Panolix/FilmLogPro/actions/workflows/ci.yml)
 ![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 
 **Current release: v1.0.1** — [release notes](RELEASE_NOTES_v1.0.1.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
@@ -57,6 +58,19 @@ npm run tauri build   # platform bundles in src-tauri/target/release/bundle/
 ```
 
 The canonical Windows installer can be packaged locally with `npm run release:windows`.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Please review [NOTICE](NOTICE) and [CLA.md](CLA.md) before opening a PR (outside contributions require agreeing to the CLA so commercial licensing remains possible).
+
+Before submitting changes, run the same checks CI enforces:
+
+```bash
+npm run lint
+npm test
+npm run build
+(cd src-tauri && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+```
 
 ## Documentation
 

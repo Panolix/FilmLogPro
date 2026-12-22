@@ -75,7 +75,7 @@ City Frame integrations shown there were later removed or changed.
 
 - Current user documentation: [README.md](../README.md)
 - Current release notes: [RELEASE_NOTES_v1.0.1.md](../RELEASE_NOTES_v1.0.1.md)
-- Older versioned release notes: [`docs/releases/`](releases/) (current notes stay in the repository root)
+- Older versioned release notes: [`docs/releases/`](releases/) (pre-reset `v0.1.0–v1.0.6` history; public release line starts at `v1.0.0` in the repository root)
 - Third-party and font licenses: [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)
 - License, attribution and commercial terms: [LICENSE](../LICENSE), [NOTICE](../NOTICE),
   [COMMERCIAL.md](../COMMERCIAL.md), [CLA.md](../CLA.md)
