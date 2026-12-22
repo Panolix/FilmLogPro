@@ -55,6 +55,11 @@
   macOS is now Apple Silicon (arm64) only; Windows installer bundles the WebView2 offline
   installer; refreshed dependencies (Tauri 2.13.1, Vite 8, React 19.3, TypeScript 5.9) and
   added lint/quality gates.
+- **v1.0.0 (reset):** baseline release after the version reset, with installer-only release assets.
+- **v1.0.1:** roll expiry/storage/length and frame progress, film-stock reconciliation on
+  load/delete/restore, per-roll lab costs, editable session roll lists, optional external backup
+  folder, pre-delete snapshots for frame deletion, frontend vault validation/quarantine and
+  bundle validation/schema version; dashboard expiry alerts and single-pass stats.
 - **v1.0.6:** ad-hoc signs the macOS `.app` bundle during `tauri build` so downloaded
   DMGs have a valid bundle signature (fixes Gatekeeper reporting the app as damaged);
   README documents the first-launch "Open Anyway" step for the non-notarized build.
@@ -69,7 +74,7 @@ City Frame integrations shown there were later removed or changed.
 ## Where to look instead
 
 - Current user documentation: [README.md](../README.md)
-- Current release notes: [RELEASE_NOTES_v1.0.0.md](../RELEASE_NOTES_v1.0.0.md)
+- Current release notes: [RELEASE_NOTES_v1.0.1.md](../RELEASE_NOTES_v1.0.1.md)
 - Older versioned release notes: [`docs/releases/`](releases/) (current notes stay in the repository root)
 - Third-party and font licenses: [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)
 - License, attribution and commercial terms: [LICENSE](../LICENSE), [NOTICE](../NOTICE),
