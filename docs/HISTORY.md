@@ -4,7 +4,7 @@
 > status/handoff notes, audit follow-ups, and historical design-mockup notes. It describes
 > intermediate states and features that were later removed or changed, and is kept for history
 > only. For current behavior and release information, see [README](../README.md),
-> [RELEASE_NOTES_v1.0.0.md](../RELEASE_NOTES_v1.0.0.md), and
+> [RELEASE_NOTES_v1.0.2.md](../RELEASE_NOTES_v1.0.2.md), and
 > [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ## Timeline
