@@ -141,12 +141,13 @@ export const repo = {
   listJson: (relDir: string) => invoke<string[]>("list_json", { relDir }),
   trashFile: (relPath: string) => invoke<void>("trash_file", { relPath }),
   quarantineFile: (relPath: string) => invoke<string>("quarantine_file", { relPath }),
-  backupVault: () => invoke<string>("backup_vault"),
+  backupVault: (externalDir?: string) =>
+    invoke<string>("backup_vault", { externalDir: externalDir ?? null }),
   saveTextFile: (path: string, contents: string) =>
     invoke<void>("save_text_file", { path, contents }),
   exportBundle: (path: string) => invoke<void>("export_bundle", { path }),
   listTrash: () => invoke<{ name: string; origin: string | null }[]>("list_trash"),
-  restoreFromTrash: (name: string) => invoke<void>("restore_from_trash", { name }),
+  restoreFromTrash: (name: string) => invoke<string>("restore_from_trash", { name }),
   deletePermanent: (name: string) => invoke<void>("delete_permanent", { name }),
   emptyTrash: () => invoke<number>("empty_trash"),
   listBackups: () =>

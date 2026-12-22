@@ -6,11 +6,18 @@ import { repo, newId, flushQueuedWrites, flushAllWrites, writeJsonQueued, retryF
 import { tGlobal } from "./i18n";
 import { stockLabel } from "./stocks";
 import { localDateISO } from "./utils/date";
+import {
+  isValidChemistryData,
+  isValidGearData,
+  isValidRoll,
+  isValidSession,
+} from "./utils/validate";
 import type {
   Camera,
   ChemistryData,
   DevSession,
   FilmStockInventoryEntry,
+  FilmStorage,
   Frame,
   GearData,
   Lens,
@@ -65,9 +72,14 @@ async function loadVaultData(): Promise<{
   issues: string[];
 }> {
   const issues: string[] = [];
-  const readSeed = async <T>(rel: string, fallback: T): Promise<T> => {
+  const readSeed = async <T>(
+    rel: string,
+    fallback: T,
+    isValid: (value: unknown) => value is T
+  ): Promise<T> => {
+    let parsed: unknown;
     try {
-      return await repo.readJson<T>(rel);
+      parsed = await repo.readJson<unknown>(rel);
     } catch (error) {
       if (!isCorruptJsonError(error)) throw error;
       const moved = await quarantineFile(rel, issues);
@@ -75,17 +87,24 @@ async function loadVaultData(): Promise<{
       await repo.writeJson(rel, fallback).catch(() => undefined);
       return fallback;
     }
+    if (!isValid(parsed)) {
+      const moved = await quarantineFile(rel, issues);
+      if (!moved) throw new Error(`Invalid data in ${rel}`);
+      await repo.writeJson(rel, fallback).catch(() => undefined);
+      return fallback;
+    }
+    return parsed;
   };
   const [gear, chemistry] = await Promise.all([
-    readSeed<GearData>(GEAR_FILE, EMPTY_GEAR),
-    readSeed<ChemistryData>(CHEMISTRY_FILE, EMPTY_CHEMISTRY),
+    readSeed<GearData>(GEAR_FILE, EMPTY_GEAR, isValidGearData),
+    readSeed<ChemistryData>(CHEMISTRY_FILE, EMPTY_CHEMISTRY, isValidChemistryData),
   ]);
   const [rolls, sessions] = await Promise.all([
-    loadJsonList<Roll>("Rolls", (r) => r.number, issues),
-    loadJsonList<DevSession>("Dev Sessions", (s) => s.date, issues),
+    loadJsonList<Roll>("Rolls", (r) => r.number, issues, isValidRoll),
+    loadJsonList<DevSession>("Dev Sessions", (s) => s.date, issues, isValidSession),
   ]);
   return { gear, rolls, sessions, chemistry, issues };
-}
+};
 
 interface AppState {
   ready: boolean;
@@ -102,6 +121,7 @@ interface AppState {
   theme: ThemeSetting;
   lang: "en" | "de";
   autoBackup: AutoBackupSetting;
+  backupDir: string | null;
   vaultRecents: string[];
   paletteOpen: boolean;
   loadIssues: string[];
@@ -119,8 +139,10 @@ interface AppState {
   setTheme: (theme: ThemeSetting) => Promise<void>;
   setLang: (lang: "en" | "de") => Promise<void>;
   setAutoBackup: (value: AutoBackupSetting) => Promise<void>;
+  setBackupDir: (dir: string | null) => Promise<void>;
   switchVault: (path: string) => Promise<void>;
   reloadData: () => Promise<void>;
+  restoreFromTrash: (name: string) => Promise<void>;
   bootstrap: () => Promise<void>;
   pickVault: () => Promise<void>;
   backupVault: () => Promise<string>;
@@ -142,12 +164,16 @@ interface AppState {
     dateLoaded: string;
     location?: string;
     notes?: string;
+    expiry?: string;
+    storage?: FilmStorage;
+    capacity?: number;
   }) => Promise<void>;
   updateRoll: (id: string, patch: Partial<Roll>) => Promise<void>;
   deleteRoll: (id: string) => Promise<void>;
   markShot: (id: string) => Promise<void>;
   setDeveloped: (id: string, dev: RollDevInfo, lab?: { labName: string; cost?: number }) => Promise<void>;
   updateFrame: (rollId: string, index: number, patch: Partial<Omit<Frame, "index">>) => Promise<void>;
+  deleteFrame: (rollId: string, index: number) => Promise<void>;
   archiveRoll: (id: string, binder: string, page: string) => Promise<void>;
   createSession: (data: {
     date: string;
@@ -160,6 +186,7 @@ interface AppState {
     agitation?: string;
     notes?: string;
     labName?: string;
+    cost?: number;
     rolls: { rollId: string; verdict: string }[];
   }) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
@@ -172,6 +199,8 @@ interface AppState {
     stockTime?: string;
     agitation?: string;
     notes?: string;
+    cost?: number;
+    rolls?: string[];
     results?: { rollId: string; verdict: string }[];
   }) => Promise<void>;
   setChemistry: (next: ChemistryData) => Promise<void>;
@@ -197,19 +226,26 @@ function sortMaintenance(entries: MaintenanceEntry[]): MaintenanceEntry[] {
 async function loadJsonList<T>(
   dir: string,
   sortKey: (item: T) => string | number,
-  issues: string[]
+  issues: string[],
+  isValid: (value: unknown) => value is T
 ): Promise<T[]> {
   const names = await repo.listJson(dir);
   const loaded = await Promise.all(
     names.map(async (n): Promise<T | null> => {
       const relPath = `${dir}/${n}`;
+      let parsed: unknown;
       try {
-        return await repo.readJson<T>(relPath);
+        parsed = await repo.readJson<unknown>(relPath);
       } catch (error) {
         if (!isCorruptJsonError(error)) throw error;
         await quarantineFile(relPath, issues);
         return null;
       }
+      if (!isValid(parsed)) {
+        await quarantineFile(relPath, issues);
+        return null;
+      }
+      return parsed;
     })
   );
   const items = loaded.filter((item) => item !== null) as T[];
@@ -247,7 +283,10 @@ async function snapshotData(file: string, data: unknown): Promise<void> {
   }
 }
 
-async function maybeAutoBackup(setting: AutoBackupSetting): Promise<void> {
+async function maybeAutoBackup(
+  setting: AutoBackupSetting,
+  backupDir?: string | null
+): Promise<void> {
   if (setting !== "daily" && setting !== "weekly") return;
   try {
     const backups = await repo.listBackups();
@@ -255,7 +294,7 @@ async function maybeAutoBackup(setting: AutoBackupSetting): Promise<void> {
     const intervalMs = (setting === "daily" ? 1 : 7) * 24 * 3600 * 1000;
     if (Date.now() - latest > intervalMs) {
       await flushAllWrites();
-      await repo.backupVault();
+      await repo.backupVault(backupDir ?? undefined);
     }
   } catch {
     return;
@@ -266,7 +305,8 @@ function ensureBackupTimer(getState: () => AppState): void {
   if (backupTimerBound) return;
   backupTimerBound = true;
   window.setInterval(() => {
-    void maybeAutoBackup(getState().autoBackup);
+    const state = getState();
+    void maybeAutoBackup(state.autoBackup, state.backupDir);
   }, 3600 * 1000);
 }
 
@@ -339,6 +379,7 @@ export const useStore = create<AppState>((set, get) => ({
   theme: "dark",
   lang: "en",
   autoBackup: "off",
+  backupDir: null,
   vaultRecents: [],
   paletteOpen: false,
   loadIssues: [],
@@ -370,6 +411,31 @@ export const useStore = create<AppState>((set, get) => ({
     set({ ...data, loadIssues: issues, openError: null });
   },
 
+  restoreFromTrash: async (name) => {
+    await flushAllWrites();
+    const relPath = await repo.restoreFromTrash(name);
+    await get().reloadData();
+    // Restoring a roll consumes one from tracked stock, same as creating it.
+    if (typeof relPath === "string" && relPath.startsWith("Rolls/") && relPath.endsWith(".json")) {
+      try {
+        const restored = await repo.readJson<Roll>(relPath);
+        const stockRef = typeof restored?.stockRef === "string" ? restored.stockRef : null;
+        const chemistry = stockRef ? get().chemistry : null;
+        const entry = chemistry?.filmStock.find((f) => f.stockRef === stockRef);
+        if (chemistry && entry && entry.rollsLeft > 0) {
+          await get().setChemistry({
+            ...chemistry,
+            filmStock: chemistry.filmStock.map((f) =>
+              f.stockRef === stockRef ? { ...f, rollsLeft: Math.max(0, f.rollsLeft - 1) } : f
+            ),
+          });
+        }
+      } catch {
+        // Stock reconciliation is best-effort; the restored vault data is kept.
+      }
+    }
+  },
+
   setTheme: async (theme) => {
     applyTheme(theme, get().accent);
     set({ theme });
@@ -386,6 +452,16 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const settings = await load(SETTINGS_STORE, { autoSave: true });
       await settings.set("autoBackup", value);
+    } catch {
+      return;
+    }
+  },
+
+  setBackupDir: async (dir) => {
+    set({ backupDir: dir });
+    try {
+      const settings = await load(SETTINGS_STORE, { autoSave: true });
+      await settings.set("backupDir", dir);
     } catch {
       return;
     }
@@ -421,6 +497,7 @@ export const useStore = create<AppState>((set, get) => ({
       const accent = await settings.get<string>("accentColor");
       const theme = await settings.get<ThemeSetting>("theme");
       const autoBackup = await settings.get<AutoBackupSetting>("autoBackup");
+      const backupDir = await settings.get<string>("backupDir");
       const recents = await settings.get<string[]>("vaultRecents");
       const lang = await settings.get<"en" | "de">("lang");
       if (lang === "de") {
@@ -436,6 +513,9 @@ export const useStore = create<AppState>((set, get) => ({
       }
       if (autoBackup === "daily" || autoBackup === "weekly") {
         set({ autoBackup });
+      }
+      if (typeof backupDir === "string" && backupDir.trim()) {
+        set({ backupDir });
       }
       if (recents) {
         set({ vaultRecents: recents });
@@ -467,7 +547,7 @@ export const useStore = create<AppState>((set, get) => ({
           return;
         }
         if (autoBackup === "daily" || autoBackup === "weekly") {
-          await maybeAutoBackup(autoBackup);
+          await maybeAutoBackup(autoBackup, backupDir);
         }
         ensureBackupTimer(get);
         return;
@@ -535,7 +615,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   backupVault: async () => {
     await flushAllWrites();
-    return repo.backupVault();
+    return repo.backupVault(get().backupDir ?? undefined);
   },
 
   saveGear: async (next) => {
@@ -628,14 +708,32 @@ export const useStore = create<AppState>((set, get) => ({
       pushStops: data.pushStops,
       location: data.location,
       notes: data.notes,
+      expiry: data.expiry,
+      storage: data.storage,
+      capacity: data.capacity,
       frames: [],
     };
     await repo.writeJson(rollPath(roll.id), roll);
     set({ rolls: [roll, ...existing].sort((a, b) => b.number - a.number) });
+
+    // Loading a roll consumes one from the matching tracked stock entry.
+    const chemistry = get().chemistry;
+    const stockEntry = chemistry?.filmStock.find((entry) => entry.stockRef === roll.stockRef);
+    if (chemistry && stockEntry && stockEntry.rollsLeft > 0) {
+      await get().setChemistry({
+        ...chemistry,
+        filmStock: chemistry.filmStock.map((entry) =>
+          entry.stockRef === roll.stockRef
+            ? { ...entry, rollsLeft: Math.max(0, entry.rollsLeft - 1) }
+            : entry
+        ),
+      });
+    }
   },
 
   updateRoll: async (id, patch) => {
     const current = get().rolls ?? [];
+    const previous = current.find((r) => r.id === id);
     const next = current.map((r) => (r.id === id ? { ...r, ...patch } : r));
     const updated = next.find((r) => r.id === id);
     if (!updated) return;
@@ -645,9 +743,31 @@ export const useStore = create<AppState>((set, get) => ({
     }
     set({ rolls: next });
     await writeJsonQueued(rollPath(id), updated, 250);
+
+    // Changing the film stock moves one roll between tracked stock entries.
+    if (previous && patch.stockRef !== undefined && patch.stockRef !== previous.stockRef) {
+      const chemistry = get().chemistry;
+      const consume = chemistry?.filmStock.find((entry) => entry.stockRef === patch.stockRef);
+      const shouldReturn = chemistry?.filmStock.some((entry) => entry.stockRef === previous.stockRef);
+      if (chemistry && (shouldReturn || (consume && consume.rollsLeft > 0))) {
+        await get().setChemistry({
+          ...chemistry,
+          filmStock: chemistry.filmStock.map((entry) => {
+            if (entry.stockRef === previous.stockRef) {
+              return { ...entry, rollsLeft: entry.rollsLeft + 1 };
+            }
+            if (entry.stockRef === patch.stockRef && entry.rollsLeft > 0) {
+              return { ...entry, rollsLeft: entry.rollsLeft - 1 };
+            }
+            return entry;
+          }),
+        });
+      }
+    }
   },
 
   deleteRoll: async (id) => {
+    const removedRoll = (get().rolls ?? []).find((r) => r.id === id);
     await flushQueuedWrites(rollPath(id));
     await repo.trashFile(rollPath(id));
     const current = get().rolls ?? [];
@@ -701,6 +821,22 @@ export const useStore = create<AppState>((set, get) => ({
         }
       }
     }
+
+    // Put a roll back into tracked film stock when it leaves the vault.
+    const chemistryAfter = get().chemistry;
+    const stockEntry = removedRoll
+      ? chemistryAfter?.filmStock.find((entry) => entry.stockRef === removedRoll.stockRef)
+      : undefined;
+    if (chemistryAfter && stockEntry) {
+      await get().setChemistry({
+        ...chemistryAfter,
+        filmStock: chemistryAfter.filmStock.map((entry) =>
+          entry.stockRef === stockEntry.stockRef
+            ? { ...entry, rollsLeft: entry.rollsLeft + 1 }
+            : entry
+        ),
+      });
+    }
   },
 
   markShot: async (id) => {
@@ -730,6 +866,14 @@ export const useStore = create<AppState>((set, get) => ({
     await get().updateRoll(rollId, { frames });
   },
 
+  deleteFrame: async (rollId, index) => {
+    const roll = (get().rolls ?? []).find((r) => r.id === rollId);
+    if (!roll || !roll.frames.some((f) => f.index === index)) return;
+    // Keep a restorable copy in .filmlogpro/snapshots before dropping the frame.
+    await snapshotData(`roll-${roll.id}`, roll);
+    await get().updateRoll(rollId, { frames: roll.frames.filter((f) => f.index !== index) });
+  },
+
   archiveRoll: async (id, binder, page) => {
     const roll = (get().rolls ?? []).find((r) => r.id === id);
     if (!roll || roll.status !== "scanned") return;
@@ -750,6 +894,7 @@ export const useStore = create<AppState>((set, get) => ({
       rolls: data.rolls.map((r) => r.rollId),
       results: data.rolls.map((r) => ({ rollId: r.rollId, verdict: r.verdict as DevSession["results"][0]["verdict"] })),
       notes: data.notes,
+      cost: data.kind === "lab" ? data.cost : undefined,
     };
     await repo.writeJson(sessionPath(session.id), session);
     const current = get().sessions ?? [];
@@ -779,7 +924,7 @@ export const useStore = create<AppState>((set, get) => ({
             dev: undefined,
             lab: {
               labName: data.labName || existingLab?.labName || "Lab",
-              cost: existingLab?.cost,
+              cost: data.cost ?? existingLab?.cost,
             },
           });
         }
@@ -787,7 +932,7 @@ export const useStore = create<AppState>((set, get) => ({
     );
 
     const chemistry = get().chemistry;
-    if (chemistry) {
+    if (chemistry && data.kind === "self") {
       const match = chemistry.chemistry.find((c) => c.name === data.developer);
       if (match) {
         const nextChem = {
@@ -808,7 +953,7 @@ export const useStore = create<AppState>((set, get) => ({
     await repo.trashFile(sessionPath(id));
     set({ sessions: current.filter((s) => s.id !== id) });
     const chemistry = get().chemistry;
-    if (session && chemistry) {
+    if (session && chemistry && session.kind === "self") {
       const match = chemistry.chemistry.find((c) => c.name === session.developer);
       if (match) {
         await get().setChemistry({
@@ -841,6 +986,9 @@ export const useStore = create<AppState>((set, get) => ({
     const current = get().sessions ?? [];
     const session = current.find((s) => s.id === id);
     if (!session) return;
+    const nextRolls = patch.rolls ? [...patch.rolls] : session.rolls;
+    const addedRolls = nextRolls.filter((rollId) => !session.rolls.includes(rollId));
+    const removedRolls = session.rolls.filter((rollId) => !nextRolls.includes(rollId));
     // Optional fields can be cleared: only an omitted key keeps the old value,
     // while an explicit `undefined` clears it.
     const next: DevSession = {
@@ -853,57 +1001,90 @@ export const useStore = create<AppState>((set, get) => ({
       stockTime: "stockTime" in patch ? patch.stockTime : session.stockTime,
       agitation: "agitation" in patch ? patch.agitation : session.agitation,
       notes: "notes" in patch ? patch.notes : session.notes,
+      cost: session.kind === "lab" ? ("cost" in patch ? patch.cost : session.cost) : undefined,
+      rolls: nextRolls,
       results: patch.results
         ? patch.results.map((r) => ({ rollId: r.rollId, verdict: r.verdict as DevSession["results"][0]["verdict"] }))
-        : session.results,
+        : session.results.filter((r) => nextRolls.includes(r.rollId)),
     };
     await repo.writeJson(sessionPath(id), next);
     set({ sessions: [next, ...current.filter((s) => s.id !== id)].sort((a, b) => b.date.localeCompare(a.date)) });
 
-    if (session.developer !== next.developer) {
+    // Only self-developed sessions consume developer capacity.
+    if (session.kind === "self") {
       const chemistry = get().chemistry;
       if (chemistry) {
-        const from = chemistry.chemistry.find((c) => c.name === session.developer);
-        const to = chemistry.chemistry.find((c) => c.name === next.developer);
-        if (from || to) {
+        const deltas = new Map<string, number>();
+        const addDelta = (developer: string, delta: number) => {
+          const match = chemistry.chemistry.find((c) => c.name === developer);
+          if (match) deltas.set(match.id, (deltas.get(match.id) ?? 0) + delta);
+        };
+        if (session.developer !== next.developer) {
+          addDelta(session.developer, -session.rolls.length);
+          addDelta(next.developer, nextRolls.length);
+        } else if (nextRolls.length !== session.rolls.length) {
+          addDelta(next.developer, nextRolls.length - session.rolls.length);
+        }
+        if ([...deltas.values()].some((delta) => delta !== 0)) {
           await get().setChemistry({
             ...chemistry,
             chemistry: chemistry.chemistry.map((c) => {
-              if (from && c.id === from.id) {
-                return { ...c, usedRolls: Math.max(0, c.usedRolls - session.rolls.length) };
-              }
-              if (to && c.id === to.id) {
-                return { ...c, usedRolls: c.usedRolls + session.rolls.length };
-              }
-              return c;
+              const delta = deltas.get(c.id) ?? 0;
+              return delta ? { ...c, usedRolls: Math.max(0, c.usedRolls + delta) } : c;
             }),
           });
         }
       }
     }
 
+    const devInfo: RollDevInfo = {
+      developer: next.developer,
+      dilution: next.dilution,
+      tempC: next.tempC,
+      time: next.time,
+      agitation: next.agitation,
+      sessionRef: session.id,
+    };
+
     if (session.kind === "self") {
       await Promise.all(
-        session.rolls.map((rollId) =>
-          get().updateRoll(rollId, {
-            dev: {
-              developer: next.developer,
-              dilution: next.dilution,
-              tempC: next.tempC,
-              time: next.time,
-              agitation: next.agitation,
-              sessionRef: session.id,
-            },
-          })
+        nextRolls.map((rollId) =>
+          addedRolls.includes(rollId)
+            ? get().updateRoll(rollId, {
+                status: "developed",
+                lab: undefined,
+                dev: devInfo,
+              })
+            : get().updateRoll(rollId, { dev: devInfo })
         )
       );
-    } else {
       await Promise.all(
-        session.rolls.map((rollId) => {
+        removedRolls.map((rollId) => {
           const roll = (get().rolls ?? []).find((r) => r.id === rollId);
-          return get().updateRoll(rollId, {
-            lab: { labName: next.developer.trim() || "Lab", cost: roll?.lab?.cost },
-          });
+          if (!roll || roll.dev?.sessionRef !== session.id) return Promise.resolve();
+          return roll.status === "developed"
+            ? get().updateRoll(rollId, { status: "shot", dev: undefined })
+            : get().updateRoll(rollId, { dev: { ...roll.dev, sessionRef: null } });
+        })
+      );
+    } else {
+      const labInfo = { labName: next.developer.trim() || "Lab", cost: next.cost };
+      await Promise.all(
+        nextRolls.map((rollId) =>
+          addedRolls.includes(rollId)
+            ? get().updateRoll(rollId, {
+                status: "developed",
+                dev: undefined,
+                lab: labInfo,
+              })
+            : get().updateRoll(rollId, { lab: labInfo })
+        )
+      );
+      await Promise.all(
+        removedRolls.map((rollId) => {
+          const roll = (get().rolls ?? []).find((r) => r.id === rollId);
+          if (!roll || roll.status !== "developed") return Promise.resolve();
+          return get().updateRoll(rollId, { status: "shot", lab: undefined });
         })
       );
     }

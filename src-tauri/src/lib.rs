@@ -301,7 +301,9 @@ fn list_trash(state: State<'_, VaultState>) -> Result<Vec<TrashItem>, String> {
     with_vault(&state, list_trash_at)
 }
 
-fn restore_from_trash_at(root: &Path, name: &str) -> Result<(), String> {
+/// Restores a trashed file to its origin folder and returns its vault-relative
+/// path (e.g. `Rolls/<id>.json`) so callers can reconcile references.
+fn restore_from_trash_at(root: &Path, name: &str) -> Result<String, String> {
     if name.contains('/') || name.contains('\\') || name.contains("..") {
         return Err("Invalid file name".to_string());
     }
@@ -325,11 +327,15 @@ fn restore_from_trash_at(root: &Path, name: &str) -> Result<(), String> {
         target = dir.join(format!("restored-{}-{}", suffix, file));
         suffix += 1;
     }
-    fs::rename(&src, &target).map_err(|e| format!("Failed to restore: {}", e))
+    fs::rename(&src, &target).map_err(|e| format!("Failed to restore: {}", e))?;
+    Ok(target
+        .strip_prefix(root)
+        .map(|path| path.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| target.to_string_lossy().to_string()))
 }
 
 #[tauri::command]
-fn restore_from_trash(name: String, state: State<'_, VaultState>) -> Result<(), String> {
+fn restore_from_trash(name: String, state: State<'_, VaultState>) -> Result<String, String> {
     with_vault(&state, |root| restore_from_trash_at(root, &name))
 }
 
@@ -400,12 +406,12 @@ fn prune_backups_to(root: &Path, max: usize) -> Result<u32, String> {
     prune_backups_to_protected(root, max, &[])
 }
 
-/// Prunes old backups to `max`, never deleting any directory named in `protect`.
-/// Protected backups still count toward `max`; when one sits inside the prune
-/// window it is skipped rather than removed.
-fn prune_backups_to_protected(root: &Path, max: usize, protect: &[&str]) -> Result<u32, String> {
-    let backups = root.join(".filmlogpro").join("backups");
-    let entries = match fs::read_dir(&backups) {
+/// Prunes old `backup-*` directories inside `backups_dir` to `max`, never
+/// deleting any directory named in `protect`. Protected backups still count
+/// toward `max`; when one sits inside the prune window it is skipped rather than
+/// removed.
+fn prune_backups_dir(backups: &Path, max: usize, protect: &[&str]) -> Result<u32, String> {
+    let entries = match fs::read_dir(backups) {
         Ok(entries) => entries,
         Err(_) => return Ok(0),
     };
@@ -438,6 +444,11 @@ fn prune_backups_to_protected(root: &Path, max: usize, protect: &[&str]) -> Resu
         removed += 1;
     }
     Ok(removed)
+}
+
+/// Prunes old backups to `max`, never deleting any directory named in `protect`.
+fn prune_backups_to_protected(root: &Path, max: usize, protect: &[&str]) -> Result<u32, String> {
+    prune_backups_dir(&root.join(".filmlogpro").join("backups"), max, protect)
 }
 
 fn prune_snapshots_to(root: &Path, max: usize) -> Result<u32, String> {
@@ -473,20 +484,23 @@ fn prune_snapshots_to(root: &Path, max: usize) -> Result<u32, String> {
     Ok(removed)
 }
 
-fn new_backup_dir(root: &Path) -> Result<PathBuf, String> {
+fn new_dated_dir(parent: &Path) -> Result<PathBuf, String> {
     let mut stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .map_err(|e| e.to_string())?;
-    let backups = root.join(".filmlogpro").join("backups");
-    let mut backup_dir = backups.join(format!("backup-{}", stamp));
+    let mut backup_dir = parent.join(format!("backup-{}", stamp));
     while backup_dir.exists() {
         stamp += 1;
-        backup_dir = backups.join(format!("backup-{}", stamp));
+        backup_dir = parent.join(format!("backup-{}", stamp));
     }
     fs::create_dir_all(&backup_dir)
         .map_err(|e| format!("Failed to create backup folder: {}", e))?;
     Ok(backup_dir)
+}
+
+fn new_backup_dir(root: &Path) -> Result<PathBuf, String> {
+    new_dated_dir(&root.join(".filmlogpro").join("backups"))
 }
 
 fn write_backup_contents(root: &Path, backup_dir: &Path) -> Result<u32, String> {
@@ -531,9 +545,42 @@ fn backup_vault_at(root: &Path) -> Result<String, String> {
     Ok(backup_dir.to_string_lossy().to_string())
 }
 
+/// Writes a full vault snapshot into `dest_root/backup-<timestamp>` for
+/// off-vault safekeeping and rotates old external backups there.
+fn backup_vault_external_at(root: &Path, dest_root: &Path) -> Result<String, String> {
+    let backup_dir = new_dated_dir(dest_root)?;
+    let total = match write_backup_contents(root, &backup_dir) {
+        Ok(total) => total,
+        Err(error) => {
+            let _ = fs::remove_dir_all(&backup_dir);
+            return Err(error);
+        }
+    };
+    if total == 0 {
+        let _ = fs::remove_dir_all(&backup_dir);
+        return Err("Nothing to back up — vault has no JSON files yet".to_string());
+    }
+    prune_backups_dir(dest_root, MAX_BACKUPS, &[]).ok();
+    Ok(backup_dir.to_string_lossy().to_string())
+}
+
 #[tauri::command]
-fn backup_vault(state: State<'_, VaultState>) -> Result<String, String> {
-    with_vault(&state, backup_vault_at)
+fn backup_vault(
+    external_dir: Option<String>,
+    state: State<'_, VaultState>,
+) -> Result<String, String> {
+    with_vault(&state, |root| {
+        let internal = backup_vault_at(root)?;
+        if let Some(dest) = external_dir.filter(|dir| !dir.trim().is_empty()) {
+            if let Err(error) = backup_vault_external_at(root, Path::new(&dest)) {
+                return Err(format!(
+                    "Vault backup was saved to {}, but the external backup failed: {}",
+                    internal, error
+                ));
+            }
+        }
+        Ok(internal)
+    })
 }
 
 #[tauri::command]
@@ -631,6 +678,26 @@ fn validate_roll(roll: &serde_json::Value) -> Result<String, String> {
     if !["loaded", "shot", "developed", "scanned", "archived"].contains(&status) {
         return Err(format!("{} has an invalid status", context));
     }
+    if let Some(expiry) = roll.get("expiry") {
+        if expiry.as_str().is_none() {
+            return Err(format!("{} has an invalid expiry", context));
+        }
+    }
+    if let Some(storage) = roll.get("storage") {
+        let storage = storage.as_str().unwrap_or_default();
+        if !["freezer", "fridge", "shelf"].contains(&storage) {
+            return Err(format!("{} has an invalid storage", context));
+        }
+    }
+    if let Some(capacity) = roll.get("capacity") {
+        let valid = capacity
+            .as_f64()
+            .map(|n| n.is_finite() && n > 0.0)
+            .unwrap_or(false);
+        if !valid {
+            return Err(format!("{} has an invalid capacity", context));
+        }
+    }
     let frames = require_object_array(roll, "frames", &context)?;
     for (index, frame) in frames.iter().enumerate() {
         let frame_context = format!("{} frame {}", context, index);
@@ -666,6 +733,15 @@ fn validate_session(session: &serde_json::Value) -> Result<String, String> {
     let kind = session["kind"].as_str().unwrap_or_default();
     if kind != "self" && kind != "lab" {
         return Err(format!("{} has an invalid kind", context));
+    }
+    if let Some(cost) = session.get("cost") {
+        let valid = cost
+            .as_f64()
+            .map(|n| n.is_finite() && n >= 0.0)
+            .unwrap_or(false);
+        if !valid {
+            return Err(format!("{} has an invalid cost", context));
+        }
     }
     let rolls = require_object_array(session, "rolls", &context)?;
     if rolls.iter().any(|entry| entry.as_str().is_none()) {
@@ -839,6 +915,7 @@ fn export_bundle(path: String, state: State<'_, VaultState>) -> Result<(), Strin
             "version".to_string(),
             serde_json::Value::String(env!("CARGO_PKG_VERSION").to_string()),
         );
+        bundle.insert("schemaVersion".to_string(), serde_json::Value::from(1));
         for rel in [GEAR_FILE, CHEMISTRY_FILE] {
             let p = root.join(rel);
             if p.exists() {
@@ -1485,6 +1562,99 @@ mod tests {
         assert!(list_backups_at(&root).unwrap().is_empty());
         assert!(root.join("Rolls").join("r1.json").is_file());
         assert!(list_trash_at(&root).unwrap().is_empty());
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn external_backup_copies_vault_and_rotates() {
+        let root = temp_root("extbackup");
+        init_vault_at(&root).unwrap();
+        write_json_at(&root, "Rolls/r1.json", &serde_json::json!({ "number": 1 })).unwrap();
+        let dest = temp_root("extdest");
+        for stamp in 1..=MAX_BACKUPS as u128 {
+            fs::create_dir_all(dest.join(format!("backup-{}", stamp))).unwrap();
+        }
+
+        let backup = PathBuf::from(backup_vault_external_at(&root, &dest).unwrap());
+        assert!(backup.join(GEAR_FILE).is_file());
+        assert!(backup.join(CHEMISTRY_FILE).is_file());
+        assert!(backup.join("Rolls").join("r1.json").is_file());
+        let dirs: Vec<PathBuf> = fs::read_dir(&dest)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect();
+        assert_eq!(dirs.len(), MAX_BACKUPS);
+        assert!(!dest.join("backup-1").exists());
+        assert!(list_backups_at(&root).unwrap().is_empty());
+
+        fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(&dest).unwrap();
+    }
+
+    #[test]
+    fn external_backup_reports_unusable_target() {
+        let root = temp_root("extfail");
+        init_vault_at(&root).unwrap();
+        write_json_at(&root, "Rolls/r1.json", &serde_json::json!({ "number": 1 })).unwrap();
+        let dest_file = root.join("not-a-folder");
+        fs::write(&dest_file, "x").unwrap();
+        assert!(backup_vault_external_at(&root, &dest_file).is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn import_bundle_validates_optional_roll_and_session_fields() {
+        let root = temp_root("bundleopt");
+        init_vault_at(&root).unwrap();
+        let bundle_path = root.join("bundle.json");
+        let base = || {
+            serde_json::json!({
+                "gear": { "cameras": [], "lenses": [], "maintenance": [] },
+                "chemistry": { "filmStock": [], "chemistry": [], "shoppingList": [] },
+                "rolls": [],
+                "sessions": []
+            })
+        };
+
+        let mut valid = base();
+        let mut roll = sample_roll("r1");
+        roll["expiry"] = serde_json::json!("2027-04-30");
+        roll["storage"] = serde_json::json!("freezer");
+        roll["capacity"] = serde_json::json!(36);
+        let mut session = sample_session("s1", "r1");
+        session["cost"] = serde_json::json!(12.5);
+        valid["rolls"] = serde_json::json!([roll]);
+        valid["sessions"] = serde_json::json!([session]);
+        fs::write(&bundle_path, valid.to_string()).unwrap();
+        assert_eq!(
+            import_bundle_at(&root, &bundle_path.to_string_lossy()).unwrap(),
+            2
+        );
+        assert!(root.join("Rolls").join("r1.json").is_file());
+        assert!(root.join("Dev Sessions").join("s1.json").is_file());
+
+        for (field, value) in [
+            ("storage", serde_json::json!("oven")),
+            ("capacity", serde_json::json!(0)),
+            ("expiry", serde_json::json!(20270430)),
+        ] {
+            let mut bad = base();
+            let mut roll = sample_roll("r2");
+            roll[field] = value;
+            bad["rolls"] = serde_json::json!([roll]);
+            fs::write(&bundle_path, bad.to_string()).unwrap();
+            assert!(import_bundle_at(&root, &bundle_path.to_string_lossy()).is_err());
+        }
+
+        let mut bad_session = base();
+        let mut session = sample_session("s2", "r1");
+        session["cost"] = serde_json::json!(-1);
+        bad_session["sessions"] = serde_json::json!([session]);
+        fs::write(&bundle_path, bad_session.to_string()).unwrap();
+        assert!(import_bundle_at(&root, &bundle_path.to_string_lossy()).is_err());
 
         fs::remove_dir_all(&root).unwrap();
     }

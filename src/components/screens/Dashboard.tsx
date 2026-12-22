@@ -1,11 +1,12 @@
 import { useMemo } from "react";
 import { useStore } from "../../store";
 import { tGlobal, useT, pluralText } from "../../i18n";
-import { stockById } from "../../stocks";
+import { stockById, stockLabel } from "../../stocks";
 import { statusBadgeClass } from "../rolls/RollsScreen";
-import { dashboardStatusText } from "../../statusLabels";
+import { dashboardStatusText, expiryNoteText } from "../../statusLabels";
 import { onActivate } from "../../utils/a11y";
 import { capacityLevel } from "../../utils/chemistry";
+import { expiryStatus } from "../../utils/expiry";
 
 export default function Dashboard() {
   const t = useT();
@@ -32,20 +33,51 @@ export default function Dashboard() {
     return { loaded, awaiting, keeperRate, active, recentKeepers };
   }, [rolls]);
 
-  const alerts = (chemistry?.chemistry ?? [])
-    .filter((c) => {
-      const level = capacityLevel(c.capacityRolls, c.usedRolls);
-      return level === "watch" || level === "exhausted";
-    })
-    .map((c) => ({
+  // Derived from the dates on every render — no timers or watchers needed.
+  const alerts: { id: string; text: string; label: string; cls: string }[] = [];
+  for (const entry of chemistry?.filmStock ?? []) {
+    const status = expiryStatus(entry.expiry, entry.storage);
+    const note = status ? expiryNoteText(status, t) : null;
+    if (!note) continue;
+    alerts.push({
+      id: `stock-${entry.stockRef}`,
+      text: `${stockLabel(entry.stockRef)} (${entry.expiry}) — ${note.text}`,
+      label: note.tone === "bad" ? t("Expired") : t("Expires soon"),
+      cls: note.tone === "bad" ? "res-bad" : "res-warn",
+    });
+  }
+  for (const roll of rolls ?? []) {
+    // Only film that has not been developed yet can still expire.
+    if (roll.status !== "loaded" && roll.status !== "shot") continue;
+    const status = expiryStatus(roll.expiry, roll.storage);
+    const note = status ? expiryNoteText(status, t) : null;
+    if (!note) continue;
+    alerts.push({
+      id: `roll-${roll.id}`,
+      text: `#${String(roll.number).padStart(3, "0")} ${stockLabel(roll.stockRef)} — ${note.text}`,
+      label: note.tone === "bad" ? t("Expired") : t("Expires soon"),
+      cls: note.tone === "bad" ? "res-bad" : "res-warn",
+    });
+  }
+  for (const c of chemistry?.chemistry ?? []) {
+    const level = capacityLevel(c.capacityRolls, c.usedRolls);
+    if (level !== "watch" && level !== "exhausted") continue;
+    alerts.push({
       id: c.id,
       text: `${c.name} ${tGlobal("at")} ${Math.round((c.usedRolls / (c.capacityRolls ?? 1)) * 100)}% ${tGlobal("capacity")}`,
-    }));
+      label: t("Watch"),
+      cls: "res-warn",
+    });
+  }
 
   const cameraName = (id?: string): string => {
     if (!id) return "—";
     return gear?.cameras.find((c) => c.id === id)?.name ?? "—";
   };
+
+  const shortcutLabel = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
+    ? "⌘K"
+    : "Ctrl K";
 
   return (
     <>
@@ -56,7 +88,7 @@ export default function Dashboard() {
         </div>
         <div className="actions">
           <button className="search" onClick={() => setPaletteOpen(true)}>
-            {t("Search everything…")}<kbd>Ctrl K</kbd>
+            {t("Search everything…")}<kbd>{shortcutLabel}</kbd>
           </button>
         </div>
       </div>
@@ -86,10 +118,10 @@ export default function Dashboard() {
         <section>
           <div className="section-head"><h2>{t("Attention")}</h2></div>
           <div className="row-list">
-            {alerts.map((alert) => (
+            {alerts.slice(0, 8).map((alert) => (
               <div className="row-item" key={alert.id}>
                 <div className="grow"><div className="title">{alert.text}</div></div>
-                <span className="res res-warn">{t("Watch")}</span>
+                <span className={`res ${alert.cls}`}>{alert.label}</span>
               </div>
             ))}
           </div>
@@ -118,7 +150,11 @@ export default function Dashboard() {
                   <div className="sub">{cameraName(roll.cameraId)} · {t("loaded")} {roll.dateLoaded}</div>
                 </div>
                 <span className={`badge ${statusBadgeClass(roll.status)}`}>{dashboardStatusText(roll.status)}</span>
-                <div className="right">{roll.frames.length ? `${roll.frames.length} ${pluralText(roll.frames.length, "frame", "frames")}` : t("no frames")}</div>
+                <div className="right">
+                  {roll.frames.length
+                    ? `${roll.frames.length}${roll.capacity && roll.capacity > 0 ? ` / ${roll.capacity}` : ""} ${pluralText(roll.capacity && roll.capacity > 0 ? roll.capacity : roll.frames.length, "frame", "frames")}`
+                    : t("no frames")}
+                </div>
               </div>
             ))}
           </div>

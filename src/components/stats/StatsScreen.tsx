@@ -3,6 +3,7 @@ import { useStore } from "../../store";
 import { stockById, stockLabel } from "../../stocks";
 import { tGlobal, useT, pluralText } from "../../i18n";
 import { formatMoney } from "../../utils/format";
+import type { Frame } from "../../types";
 
 const DONUT_COLORS = ["#ffb366", "#6a9bd8", "#4caf50", "#a78bda", "#e07a5f", "#8fa8c9"];
 
@@ -15,17 +16,35 @@ export default function StatsScreen() {
 
   const stats = useMemo(() => {
     const list = rolls ?? [];
-    const frames = list.flatMap((r) => r.frames);
-    const rated = frames.filter((f) => f.rating > 0);
-    const keepers = frames.filter((f) => f.keeper);
-    const avgRating = rated.length
-      ? rated.reduce((n, f) => n + f.rating, 0) / rated.length
-      : null;
-
+    const frames: Frame[] = [];
     const byStock = new Map<string, number>();
+    const byCamera = new Map<string, number>();
+    const framesByCamera = new Map<string, Frame[]>();
+    let ratedCount = 0;
+    let ratingSum = 0;
+    let keeperCount = 0;
+
     for (const roll of list) {
       byStock.set(roll.stockRef, (byStock.get(roll.stockRef) ?? 0) + 1);
+      if (roll.cameraId) {
+        byCamera.set(roll.cameraId, (byCamera.get(roll.cameraId) ?? 0) + 1);
+      }
+      for (const frame of roll.frames) {
+        frames.push(frame);
+        if (frame.rating > 0) {
+          ratedCount += 1;
+          ratingSum += frame.rating;
+        }
+        if (frame.keeper) keeperCount += 1;
+        if (roll.cameraId) {
+          const cameraFrames = framesByCamera.get(roll.cameraId);
+          if (cameraFrames) cameraFrames.push(frame);
+          else framesByCamera.set(roll.cameraId, [frame]);
+        }
+      }
     }
+
+    const avgRating = ratedCount ? ratingSum / ratedCount : null;
     const stockRows = [...byStock.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([id, count]) => ({ id, count, stock: stockById(id) }));
@@ -40,17 +59,13 @@ export default function StatsScreen() {
         count: 0,
       });
     }
+    const monthByKey = new Map(months.map((m) => [m.key, m]));
     for (const roll of list) {
       const key = (roll.dateFinished ?? roll.dateLoaded ?? "").slice(0, 7);
-      const bucket = months.find((m) => m.key === key);
+      const bucket = monthByKey.get(key);
       if (bucket) bucket.count += 1;
     }
 
-    const byCamera = new Map<string, number>();
-    for (const roll of list) {
-      if (!roll.cameraId) continue;
-      byCamera.set(roll.cameraId, (byCamera.get(roll.cameraId) ?? 0) + 1);
-    }
     const totalCameraRolls = [...byCamera.values()].reduce((a, b) => a + b, 0);
     const cameraRows = [...byCamera.entries()]
       .sort((a, b) => b[1] - a[1])
@@ -74,12 +89,11 @@ export default function StatsScreen() {
       .join(", ");
 
     const keeperByCamera = cameraRows.map((c) => {
-      const camRolls = list.filter((r) => r.cameraId === c.id);
-      const camFrames = camRolls.flatMap((r) => r.frames);
-      const camKeepers = camFrames.filter((f) => f.keeper);
+      const camFrames = framesByCamera.get(c.id) ?? [];
+      const camKeepers = camFrames.reduce((n, f) => n + (f.keeper ? 1 : 0), 0);
       return {
         ...c,
-        keeperPct: camFrames.length ? Math.round((camKeepers.length / camFrames.length) * 100) : 0,
+        keeperPct: camFrames.length ? Math.round((camKeepers / camFrames.length) * 100) : 0,
       };
     });
 
@@ -87,7 +101,7 @@ export default function StatsScreen() {
       total: list.length,
       totalCameraRolls,
       frames: frames.length,
-      keeperRate: frames.length ? Math.round((keepers.length / frames.length) * 100) : null,
+      keeperRate: frames.length ? Math.round((keeperCount / frames.length) * 100) : null,
       avgRating,
       stockRows,
       months,

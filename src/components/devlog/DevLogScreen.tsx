@@ -35,6 +35,7 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
   const [stockTime, setStockTime] = useState("");
   const [agitation, setAgitation] = useState("");
   const [labName, setLabName] = useState("");
+  const [labCost, setLabCost] = useState("");
   const [notes, setNotes] = useState("");
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -67,7 +68,8 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
   const submit = async () => {
     if (pickedIds.length === 0) return;
     const parsedTemp = parseOptionalNumber(tempC, { min: -50 });
-    if (!parsedTemp.ok) {
+    const parsedCost = parseOptionalNumber(labCost, { min: 0 });
+    if (!parsedTemp.ok || !parsedCost.ok) {
       notify(t("Enter a valid number."), "danger");
       return;
     }
@@ -88,6 +90,7 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
         agitation: agitation.trim() || undefined,
         notes: notes.trim() || undefined,
         labName: kind === "lab" ? labName.trim() || undefined : undefined,
+        cost: kind === "lab" ? parsedCost.value : undefined,
         rolls: pickedIds.map((id) => ({ rollId: id, verdict: picked[id] })),
       });
       onClose();
@@ -146,6 +149,10 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
             <label className="form-field">
               <span>{t("Lab name")}</span>
               <input value={labName} onChange={(e) => setLabName(e.target.value)} placeholder={t("e.g. Foto Müller")} />
+            </label>
+            <label className="form-field">
+              <span>{t("Lab cost per roll (€, optional)")}</span>
+              <input type="number" min="0" step="0.01" value={labCost} onChange={(e) => setLabCost(e.target.value)} />
             </label>
             <label className="form-field">
               <span>{t("Notes")}</span>
@@ -225,20 +232,44 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
   const [stockTime, setStockTime] = useState(session.stockTime ?? "");
   const [agitation, setAgitation] = useState(session.agitation ?? "");
   const [notes, setNotes] = useState(session.notes ?? "");
+  const [labCost, setLabCost] = useState(() => {
+    if (session.cost != null) return String(session.cost);
+    const fromRoll = session.rolls
+      .map((id) => (rolls ?? []).find((r) => r.id === id)?.lab?.cost)
+      .find((cost) => cost != null);
+    return fromRoll != null ? String(fromRoll) : "";
+  });
   const [verdicts, setVerdicts] = useState<Record<string, string>>(
     Object.fromEntries(session.results.map((r) => [r.rollId, r.verdict]))
   );
+  const [rollIds, setRollIds] = useState<string[]>(session.rolls);
   const [saving, setSaving] = useState(false);
   const fallbackVerdict = session.kind === "lab" ? "lab-ok" : "spot-on";
 
-  const rollLabel = (id: string): string => {
-    const roll = (rolls ?? []).find((r) => r.id === id);
-    return roll ? `#${String(roll.number).padStart(3, "0")} ${stockById(roll.stockRef).name}` : `${t("deleted roll")} ${id.slice(0, 4)}`;
+  // Offer rolls already in the session plus any roll waiting for development.
+  const candidates = useMemo(
+    () => (rolls ?? []).filter((r) => rollIds.includes(r.id) || r.status === "shot"),
+    [rolls, rollIds]
+  );
+
+  const toggleRoll = (id: string) => {
+    const picked = rollIds.includes(id);
+    setRollIds((prev) => (picked ? prev.filter((rollId) => rollId !== id) : [...prev, id]));
+    setVerdicts((prev) => {
+      if (picked) {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      return { ...prev, [id]: prev[id] ?? fallbackVerdict };
+    });
   };
 
   const submit = async () => {
+    if (rollIds.length === 0) return;
     const parsedTemp = parseOptionalNumber(tempC, { min: -50 });
-    if (!parsedTemp.ok) {
+    const parsedCost = parseOptionalNumber(labCost, { min: 0 });
+    if (!parsedTemp.ok || !parsedCost.ok) {
       notify(t("Enter a valid number."), "danger");
       return;
     }
@@ -260,7 +291,12 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
         stockTime: stockTime.trim() || undefined,
         agitation: agitation.trim() || undefined,
         notes: notes.trim() || undefined,
-        results: session.rolls.map((rollId) => ({ rollId, verdict: verdicts[rollId] ?? fallbackVerdict })),
+        cost: session.kind === "lab" ? parsedCost.value : undefined,
+        rolls: rollIds,
+        results: rollIds.map((rollId) => ({
+          rollId,
+          verdict: verdicts[rollId] ?? fallbackVerdict,
+        })),
       });
       onClose();
     } catch (error) {
@@ -320,6 +356,10 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
               <input value={developer} onChange={(e) => setDeveloper(e.target.value)} placeholder={t("e.g. Foto Müller")} />
             </label>
             <label className="form-field">
+              <span>{t("Lab cost per roll (€, optional)")}</span>
+              <input type="number" min="0" step="0.01" value={labCost} onChange={(e) => setLabCost(e.target.value)} />
+            </label>
+            <label className="form-field">
               <span>{t("Notes")}</span>
               <input value={notes} onChange={(e) => setNotes(e.target.value)} />
             </label>
@@ -328,27 +368,50 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
       </div>
 
       <div className="section-head" style={{ marginTop: 16 }}>
-        <h2>{t("Verdicts")}</h2>
+        <h2>{t("Pick rolls")} ({rollIds.length} {t("selected")})</h2>
       </div>
-      <div className="session-rolls">
-        {session.rolls.map((rollId) => (
-          <div className="session-roll on" key={rollId}>
-            <span className="film-chip">{rollLabel(rollId)}</span>
-            <select
-              value={verdicts[rollId] ?? fallbackVerdict}
-              onChange={(e) => setVerdicts((prev) => ({ ...prev, [rollId]: e.target.value }))}
-            >
-              {VERDICTS.map((v) => (
-                <option key={v} value={v}>{verdictText(v)}</option>
-              ))}
-            </select>
-          </div>
-        ))}
-      </div>
+      {candidates.length === 0 ? (
+        <div className="empty-state panel">{t('No rolls waiting for development (status "Shot").')}</div>
+      ) : (
+        <div className="session-rolls">
+          {candidates.map((roll) => {
+            const picked = rollIds.includes(roll.id);
+            return (
+              <div
+                key={roll.id}
+                className={`session-roll${picked ? " on" : ""}`}
+                onClick={() => toggleRoll(roll.id)}
+                role="button"
+                tabIndex={0}
+                aria-pressed={picked}
+                onKeyDown={onActivate(() => toggleRoll(roll.id))}
+              >
+                <span className="film-chip">
+                  <i style={{ background: stockById(roll.stockRef).color }} />
+                  #{String(roll.number).padStart(3, "0")} {stockById(roll.stockRef).name} @ {roll.ei}
+                </span>
+                {picked && (
+                  <select
+                    value={verdicts[roll.id] ?? fallbackVerdict}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) =>
+                      setVerdicts((prev) => ({ ...prev, [roll.id]: e.target.value }))
+                    }
+                  >
+                    {VERDICTS.map((v) => (
+                      <option key={v} value={v}>{verdictText(v)}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <div className="modal-foot">
         <button className="btn ghost" onClick={onClose}>{t("Cancel")}</button>
-        <button className="btn primary" onClick={() => void submit()} disabled={saving}>
+        <button className="btn primary" onClick={() => void submit()} disabled={saving || rollIds.length === 0}>
           {saving ? t("Saving…") : t("Save changes")}
         </button>
       </div>

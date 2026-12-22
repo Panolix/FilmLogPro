@@ -106,6 +106,13 @@ export default function CommandPalette() {
     setCursor(0);
   }, [query]);
 
+  // Keep the keyboard-highlighted result visible when arrowing past the fold.
+  useEffect(() => {
+    document
+      .getElementById(`palette-option-${cursor}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [cursor, results.length]);
+
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (event.key === "Escape") setPaletteOpen(false);

@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import Modal from "../Modal";
 import { useStore } from "../../store";
 import { STOCKS, processLabel, stockById, stockLabel } from "../../stocks";
+import { storageText } from "../../statusLabels";
 import { useT } from "../../i18n";
 import { notify } from "../../feedback";
 import { localDateISO } from "../../utils/date";
 import { parseOptionalNumber } from "../../utils/number";
-import type { Roll } from "../../types";
+import type { FilmStorage, Roll } from "../../types";
 
 const KNOWN_FORMATS = ["135", "120", "110", "Sheet"];
 
@@ -36,6 +37,9 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
   const [pushStops, setPushStops] = useState(String(initial?.pushStops ?? 0));
   const [dateLoaded, setDateLoaded] = useState(initial?.dateLoaded ?? localDateISO());
   const [dateFinished, setDateFinished] = useState(initial?.dateFinished ?? "");
+  const [expiry, setExpiry] = useState(initial?.expiry ?? "");
+  const [storage, setStorage] = useState<FilmStorage | "">(initial?.storage ?? "");
+  const [capacity, setCapacity] = useState(initial?.capacity != null ? String(initial.capacity) : "");
   const [location, setLocation] = useState(initial?.location ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [saving, setSaving] = useState(false);
@@ -53,7 +57,8 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
 
   const submit = async () => {
     const parsedEi = parseOptionalNumber(ei, { min: 1, integer: true });
-    if (!parsedEi.ok) {
+    const parsedCapacity = parseOptionalNumber(capacity, { min: 1, integer: true });
+    if (!parsedEi.ok || !parsedCapacity.ok) {
       notify(t("Enter a valid number."), "danger");
       return;
     }
@@ -69,6 +74,9 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
         pushStops: Number(pushStops) || 0,
         dateLoaded,
         dateFinished: dateFinished || undefined,
+        expiry: expiry || undefined,
+        storage: storage || undefined,
+        capacity: parsedCapacity.value,
         location: location.trim() || undefined,
         notes: notes.trim() || undefined,
       };
@@ -149,6 +157,30 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
             <input type="date" value={dateFinished} onChange={(e) => setDateFinished(e.target.value)} />
           </label>
         )}
+        <label className="form-field">
+          <span>{t("Expiry date (optional)")}</span>
+          <input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>{t("Storage")}</span>
+          <select value={storage} onChange={(e) => setStorage(e.target.value as FilmStorage | "")}>
+            <option value="">{t("— not set —")}</option>
+            <option value="shelf">{storageText("shelf")}</option>
+            <option value="fridge">{storageText("fridge")}</option>
+            <option value="freezer">{storageText("freezer")}</option>
+          </select>
+        </label>
+        <label className="form-field">
+          <span>{t("Roll length (frames, optional)")}</span>
+          <input
+            type="number"
+            min="1"
+            step="1"
+            value={capacity}
+            onChange={(e) => setCapacity(e.target.value)}
+            placeholder="36"
+          />
+        </label>
         <label className="form-field span-2">
           <span>{t("Location (optional)")}</span>
           <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder={t("e.g. Athens")} />

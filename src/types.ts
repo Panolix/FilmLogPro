@@ -10,6 +10,8 @@ export type RollStatus = "loaded" | "shot" | "developed" | "scanned" | "archived
 
 export type FilmProcess = "bw" | "c41" | "e6" | "ecn2";
 
+export type FilmStorage = "freezer" | "fridge" | "shelf";
+
 export interface Camera {
   id: string;
   name: string;
@@ -93,6 +95,9 @@ export interface Roll {
   pushStops: number;
   location?: string;
   notes?: string;
+  expiry?: string;
+  storage?: FilmStorage;
+  capacity?: number;
   dev?: RollDevInfo;
   lab?: { labName: string; cost?: number };
   scanFolder?: string;
@@ -121,6 +126,7 @@ export interface DevSession {
   rolls: string[];
   results: DevSessionResult[];
   notes?: string;
+  cost?: number;
 }
 
 export type ChemistryKind =
@@ -147,7 +153,7 @@ export interface FilmStockInventoryEntry {
   stockRef: string;
   rollsLeft: number;
   expiry?: string;
-  storage: "freezer" | "fridge" | "shelf";
+  storage: FilmStorage;
   pricePerRoll?: number;
 }
 

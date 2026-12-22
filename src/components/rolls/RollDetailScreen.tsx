@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Modal from "../Modal";
@@ -8,13 +14,14 @@ import { repo } from "../../repo";
 import { stockLabel, BW_DEVELOPERS } from "../../stocks";
 import { formatMoney } from "../../utils/format";
 import { statusBadgeClass } from "./RollsScreen";
-import { rollStatusText } from "../../statusLabels";
+import { expiryNoteText, rollStatusText, storageText } from "../../statusLabels";
+import { expiryStatus } from "../../utils/expiry";
 import { useT, pluralText } from "../../i18n";
 import { onActivate } from "../../utils/a11y";
 import { parseOptionalNumber } from "../../utils/number";
 import { sidecarBaseName } from "../../utils/sidecar";
 import { confirmAction, notify, useFeedback } from "../../feedback";
-import type { Frame, Roll } from "../../types";
+import type { Frame, FrameExposure, Roll } from "../../types";
 
 function FrameStars({
   value,
@@ -90,15 +97,18 @@ function TagField({
 }) {
   const [draft, setDraft] = useState(tags.join(", "));
 
-  const update = (value: string) => {
-    setDraft(value);
-    onCommit(value.split(",").map((tag) => tag.trim()).filter(Boolean));
+  // Commit on blur/Enter so typing does not write the roll file per keystroke.
+  const commit = () => {
+    const next = draft.split(",").map((tag) => tag.trim()).filter(Boolean);
+    if (next.join("\u0000") === tags.join("\u0000")) return;
+    onCommit(next);
   };
 
   return (
     <input
       value={draft}
-      onChange={(e) => update(e.target.value)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
@@ -107,6 +117,119 @@ function TagField({
       }}
       placeholder={placeholder}
     />
+  );
+}
+
+function FrameFields({
+  frame,
+  defaultExposure,
+  onPatch,
+}: {
+  frame: Frame;
+  defaultExposure?: FrameExposure;
+  onPatch: (patch: Partial<Omit<Frame, "index">>) => void;
+}) {
+  const t = useT();
+  const [aperture, setAperture] = useState(frame.exposure?.aperture ?? "");
+  const [shutter, setShutter] = useState(frame.exposure?.shutter ?? "");
+  const [fileName, setFileName] = useState(frame.fileName ?? "");
+  const [note, setNote] = useState(frame.note ?? "");
+
+  const blurOnEnter = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.currentTarget.blur();
+    }
+  };
+
+  const commitExposure = () => {
+    const nextAperture = aperture.trim() || undefined;
+    const nextShutter = shutter.trim() || undefined;
+    setAperture(nextAperture ?? "");
+    setShutter(nextShutter ?? "");
+    if (nextAperture === frame.exposure?.aperture && nextShutter === frame.exposure?.shutter) {
+      return;
+    }
+    onPatch({
+      exposure:
+        nextAperture || nextShutter
+          ? { aperture: nextAperture, shutter: nextShutter }
+          : undefined,
+    });
+  };
+
+  const commitFileName = () => {
+    const next = fileName.trim() || undefined;
+    setFileName(next ?? "");
+    if (next !== frame.fileName) onPatch({ fileName: next });
+  };
+
+  const commitNote = () => {
+    const next = note.trim() ? note : undefined;
+    if (next !== frame.note) onPatch({ note: next });
+  };
+
+  return (
+    <>
+      <div className="kv">
+        <span className="k">{t("Rating")}</span>
+        <FrameStars value={frame.rating} onChange={(v) => onPatch({ rating: v })} />
+        <span className="k">{t("Keeper")}</span>
+        <span>
+          <button
+            className={`chip${frame.keeper ? " on" : ""}`}
+            onClick={() => onPatch({ keeper: !frame.keeper })}
+          >
+            ⚑ {frame.keeper ? t("Keeper") : t("Not kept")}
+          </button>
+        </span>
+        <span className="k">{t("Aperture")}</span>
+        <input
+          className="input"
+          value={aperture}
+          onChange={(e) => setAperture(e.target.value)}
+          onBlur={commitExposure}
+          onKeyDown={blurOnEnter}
+          placeholder={defaultExposure?.aperture ? `${defaultExposure.aperture} (${t("default")})` : "f/8"}
+        />
+        <span className="k">{t("Shutter")}</span>
+        <input
+          className="input"
+          value={shutter}
+          onChange={(e) => setShutter(e.target.value)}
+          onBlur={commitExposure}
+          onKeyDown={blurOnEnter}
+          placeholder={defaultExposure?.shutter ? `${defaultExposure.shutter} (${t("default")})` : "1/250"}
+        />
+        <span className="k">{t("File name")}</span>
+        <input
+          className="input"
+          value={fileName}
+          onChange={(e) => setFileName(e.target.value)}
+          onBlur={commitFileName}
+          onKeyDown={blurOnEnter}
+          placeholder="DSC_0001.jpg"
+        />
+      </div>
+      <label className="form-field">
+        <span>{t("Tags (comma separated)")}</span>
+        <TagField
+          tags={frame.tags}
+          onCommit={(tags) => onPatch({ tags })}
+          placeholder={t("street, athens, rain")}
+        />
+      </label>
+      <label className="form-field">
+        <span>{t("Note")}</span>
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          onBlur={commitNote}
+          onKeyDown={blurOnEnter}
+          placeholder={t("What happened in this frame?")}
+        />
+      </label>
+    </>
   );
 }
 
@@ -321,6 +444,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
   const closeRoll = useStore((s) => s.closeRoll);
   const gear = useStore((s) => s.gear);
   const updateFrame = useStore((s) => s.updateFrame);
+  const deleteFrame = useStore((s) => s.deleteFrame);
   const updateRoll = useStore((s) => s.updateRoll);
   const markShot = useStore((s) => s.markShot);
   const deleteRoll = useStore((s) => s.deleteRoll);
@@ -338,6 +462,9 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
   const lens = gear?.lenses.find((l) => l.id === roll.lensId);
   const frame = roll.frames.find((f) => f.index === selectedFrame) ?? null;
   const keepers = roll.frames.filter((f) => f.keeper).length;
+  const capacity = roll.capacity != null && roll.capacity > 0 ? roll.capacity : null;
+  const expiry = roll.expiry ? expiryStatus(roll.expiry, roll.storage) : null;
+  const expiryNote = expiry ? expiryNoteText(expiry, t) : null;
 
   useEffect(() => {
     setSelectedFrame(null);
@@ -427,7 +554,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
     );
     if (!ok) return;
     setSelectedFrame(null);
-    runSafely(() => updateRoll(roll.id, { frames: roll.frames.filter((f) => f.index !== index) }));
+    runSafely(() => deleteFrame(roll.id, index));
   };
 
   const writeSidecars = async () => {
@@ -573,6 +700,12 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           <span className="mchip">{t("Format")} <b>{roll.format}</b></span>
           <span className="mchip">{t("Loaded")} <b>{roll.dateLoaded}</b></span>
           {roll.dateFinished && <span className="mchip">{t("Finished")} <b>{roll.dateFinished}</b></span>}
+          {roll.storage && <span className="mchip">{t("Storage")} <b>{storageText(roll.storage)}</b></span>}
+          {roll.expiry && (
+            <span className={`mchip${expiryNote ? ` ${expiryNote.tone}` : ""}`}>
+              {t("Expiry")} <b>{roll.expiry}{expiryNote ? ` · ${expiryNote.text}` : ""}</b>
+            </span>
+          )}
           {roll.location && <span className="mchip">{t("Location")} <b>{roll.location}</b></span>}
           {roll.dev && <span className="mchip">{t("Dev")} <b>{[roll.dev.developer, roll.dev.dilution, roll.dev.tempC != null ? `${roll.dev.tempC}°C` : null, roll.dev.time].filter(Boolean).join(" · ")}</b></span>}
           {roll.lab && <span className="mchip">{t("Lab")} <b>{[roll.lab.labName, roll.lab.cost ? formatMoney(roll.lab.cost, lang) : null].filter(Boolean).join(" · ")}</b></span>}
@@ -623,11 +756,18 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
           <h2>{t("Frames")}</h2>
           <div className="row-actions">
             <span className="more">
-              {roll.frames.length} {pluralText(roll.frames.length, "frame", "frames")} · {keepers} {pluralText(keepers, "keeper", "keepers")}
+              {capacity != null
+                ? `${roll.frames.length} / ${capacity} ${pluralText(capacity, "frame", "frames")}`
+                : `${roll.frames.length} ${pluralText(roll.frames.length, "frame", "frames")}`} · {keepers} {pluralText(keepers, "keeper", "keepers")}
             </span>
             <button className="btn" onClick={addFrame}>{t("+ Add frame")}</button>
           </div>
         </div>
+        {capacity != null && roll.frames.length > 0 && (
+          <div className="progress" style={{ marginTop: 0, marginBottom: 12 }}>
+            <i style={{ width: `${Math.min(100, Math.round((roll.frames.length / capacity) * 100))}%` }} />
+          </div>
+        )}
         {roll.frames.length === 0 ? (
           <div className="panel empty-state">
             {t("No frames yet. Add frames manually to rate exposures and keep notes.")}
@@ -659,59 +799,12 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
               {t("Delete frame")}
             </button>
           </div>
-          <div className="kv">
-            <span className="k">{t("Rating")}</span><FrameStars value={frame.rating} onChange={(v) => patchFrame({ rating: v })} />
-            <span className="k">{t("Keeper")}</span>
-            <span>
-              <button
-                className={`chip${frame.keeper ? " on" : ""}`}
-                onClick={() => patchFrame({ keeper: !frame.keeper })}
-              >
-                ⚑ {frame.keeper ? t("Keeper") : t("Not kept")}
-              </button>
-            </span>
-            <span className="k">{t("Aperture")}</span>
-            <input
-              className="input"
-              value={frame.exposure?.aperture ?? ""}
-              onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), aperture: e.target.value } })}
-              onBlur={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), aperture: e.currentTarget.value.trim() || undefined } })}
-              placeholder={roll.defaultExposure?.aperture ? `${roll.defaultExposure.aperture} (${t("default")})` : "f/8"}
-            />
-            <span className="k">{t("Shutter")}</span>
-            <input
-              className="input"
-              value={frame.exposure?.shutter ?? ""}
-              onChange={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), shutter: e.target.value } })}
-              onBlur={(e) => patchFrame({ exposure: { ...(frame.exposure ?? {}), shutter: e.currentTarget.value.trim() || undefined } })}
-              placeholder={roll.defaultExposure?.shutter ? `${roll.defaultExposure.shutter} (${t("default")})` : "1/250"}
-            />
-            <span className="k">{t("File name")}</span>
-            <input
-              className="input"
-              value={frame.fileName ?? ""}
-              onChange={(e) => patchFrame({ fileName: e.target.value })}
-              onBlur={(e) => patchFrame({ fileName: e.currentTarget.value.trim() || undefined })}
-              placeholder="DSC_0001.jpg"
-            />
-          </div>
-          <label className="form-field">
-            <span>{t("Tags (comma separated)")}</span>
-            <TagField
-              key={frame.index}
-              tags={frame.tags}
-              onCommit={(tags) => patchFrame({ tags })}
-              placeholder={t("street, athens, rain")}
-            />
-          </label>
-          <label className="form-field">
-            <span>{t("Note")}</span>
-            <input
-              value={frame.note ?? ""}
-              onChange={(e) => patchFrame({ note: e.target.value })}
-              placeholder={t("What happened in this frame?")}
-            />
-          </label>
+          <FrameFields
+            key={frame.index}
+            frame={frame}
+            defaultExposure={roll.defaultExposure}
+            onPatch={patchFrame}
+          />
         </div>
       )}
 

@@ -1,5 +1,6 @@
-import { tGlobal } from "./i18n";
-import type { ChemistryKind, MaintenanceKind, RollStatus } from "./types";
+import { tGlobal, pluralText } from "./i18n";
+import type { ChemistryKind, FilmStorage, MaintenanceKind, RollStatus } from "./types";
+import type { ExpiryStatus } from "./utils/expiry";
 
 export function rollStatusText(status: RollStatus): string {
   switch (status) {
@@ -74,7 +75,7 @@ export function chemistryKindText(kind: ChemistryKind): string {
   }
 }
 
-export function storageText(storage: "freezer" | "fridge" | "shelf"): string {
+export function storageText(storage: FilmStorage): string {
   switch (storage) {
     case "freezer":
       return tGlobal("Freezer");
@@ -83,6 +84,30 @@ export function storageText(storage: "freezer" | "fridge" | "shelf"): string {
     case "shelf":
       return tGlobal("Shelf");
   }
+}
+
+/** Human-readable "expires in N days" / "expired · N days ago" text, if the date warrants attention. */
+export function expiryNoteText(
+  status: ExpiryStatus,
+  t: (text: string) => string
+): { text: string; tone: "warn" | "bad" } | null {
+  if (status.state === "expired" && status.daysLeft != null) {
+    const days = Math.abs(status.daysLeft);
+    return {
+      text: `${t("expired")} · ${days} ${pluralText(days, "day", "days")} ${t("ago")}`,
+      tone: "bad",
+    };
+  }
+  if (status.state === "soon" && status.daysLeft != null) {
+    return {
+      text:
+        status.daysLeft === 0
+          ? t("Expires today")
+          : `${t("expires in")} ${status.daysLeft} ${pluralText(status.daysLeft, "day", "days")}`,
+      tone: "warn",
+    };
+  }
+  return null;
 }
 
 export function maintenanceKindText(kind: MaintenanceKind): string {

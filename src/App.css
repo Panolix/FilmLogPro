@@ -475,6 +475,8 @@ tr:hover td { background: var(--surface-2); }
     padding: var(--sp-1-5) var(--sp-3); border-radius: var(--radius-pill);
 }
 .mchip b { color: var(--text); font-weight: 500; }
+.mchip.warn b { color: var(--warning); }
+.mchip.bad b { color: var(--red); }
 .roll-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-5); }
 
 .strip-note { font-size: var(--text-xs); color: var(--faint); text-align: center; }

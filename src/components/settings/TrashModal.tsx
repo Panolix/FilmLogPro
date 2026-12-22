@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Modal from "../Modal";
-import { repo, flushAllWrites } from "../../repo";
+import { repo } from "../../repo";
 import { useStore } from "../../store";
 import { useT } from "../../i18n";
 import { confirmAction, notify } from "../../feedback";
@@ -12,7 +12,7 @@ interface TrashEntry {
 
 export default function TrashModal({ onClose, onChanged }: { onClose: () => void; onChanged?: () => void }) {
   const t = useT();
-  const reloadData = useStore((s) => s.reloadData);
+  const restoreFromTrash = useStore((s) => s.restoreFromTrash);
   const [items, setItems] = useState<TrashEntry[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -32,9 +32,7 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
   const restore = async (entry: TrashEntry) => {
     setBusy(`restore:${entry.name}`);
     try {
-      await flushAllWrites();
-      await repo.restoreFromTrash(entry.name);
-      await reloadData();
+      await restoreFromTrash(entry.name);
       await refresh();
       onChanged?.();
     } catch (error) {

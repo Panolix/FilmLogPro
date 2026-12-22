@@ -17,10 +17,10 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 
 - **Local vault.** Plain JSON files in a folder of your choice (`Rolls/`, `Dev Sessions/`, `gear.json`, `chemistry.json`). Scans are referenced in place, never copied, with optional XMP sidecars for Lightroom. A hidden `.filmlogpro/` folder holds rolling backups, pre-delete snapshots and quarantined unreadable files.
 - **Gear.** Cameras and lenses with condition, serials and a maintenance log (CLA, light seals, shutter tests, batteries).
-- **Rolls.** Lifecycle from `loaded` to `archived`; manual frame log with ratings, keeper flags, tags, notes, exposure overrides, a linked scan folder and negative archive location.
-- **Darkroom.** Development sessions (multi-roll tanks and lab drop-offs), a personal calibration table built from your own result verdicts, developer capacity tracking with a shopping list, and film-stock inventory with expiry and low-stock status.
+- **Rolls.** Lifecycle from `loaded` to `archived`; optional expiry date, storage location (a roll in the freezer pauses expiry warnings) and roll length with frame progress; manual frame log with ratings, keeper flags, tags, notes, exposure overrides, a linked scan folder and negative archive location.
+- **Darkroom.** Development sessions (multi-roll tanks, lab drop-offs and per-roll lab costs), a personal calibration table built from your own result verdicts, developer capacity tracking with a shopping list, and film-stock inventory with expiry and low-stock status. Loading a roll takes one from tracked stock; deleting it puts one back.
 - **Stats and search.** Rolls by stock, camera usage, keeper rate per camera, monthly activity, estimated spend and cost per keeper; `Ctrl/Cmd+K` search across rolls, frames, gear and sessions.
-- **Backups and export.** Manual and scheduled backups, restorable trash, JSON bundle import/export and CSV export.
+- **Backups and export.** Manual and scheduled backups (including an optional external backup folder outside the vault), restorable trash, JSON bundle import/export and CSV export.
 
 ## Installation
 

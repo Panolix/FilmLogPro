@@ -39,6 +39,7 @@ function RollCard({ roll }: { roll: Roll }) {
   const gear = useStore((s) => s.gear);
   const stock = stockById(roll.stockRef);
   const keepers = roll.frames.filter((f) => f.keeper).length;
+  const capacity = roll.capacity != null && roll.capacity > 0 ? roll.capacity : null;
   const devLine = roll.dev
     ? `${roll.dev.developer}${roll.dev.dilution ? ` · ${roll.dev.dilution}` : ""}${roll.dev.time ? ` · ${roll.dev.time}` : ""}`
     : roll.lab
@@ -69,7 +70,11 @@ function RollCard({ roll }: { roll: Roll }) {
         {devLine ?? `${t("Loaded")} ${roll.dateLoaded}`}
       </div>
       <div className="progress-label" style={{ marginTop: 10 }}>
-        <span>{roll.frames.length ? `${roll.frames.length} ${pluralText(roll.frames.length, "frame", "frames")} · ${keepers} ${pluralText(keepers, "keeper", "keepers")}` : t("no frames yet")}</span>
+        <span>
+          {roll.frames.length
+            ? `${roll.frames.length}${capacity != null ? ` / ${capacity}` : ""} ${pluralText(capacity ?? roll.frames.length, "frame", "frames")} · ${keepers} ${pluralText(keepers, "keeper", "keepers")}`
+            : t("no frames yet")}
+        </span>
         <span>{roll.dateFinished ?? roll.dateLoaded}</span>
       </div>
     </div>

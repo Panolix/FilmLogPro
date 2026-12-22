@@ -140,6 +140,8 @@ export default function SettingsScreen() {
   const setTheme = useStore((s) => s.setTheme);
   const autoBackup = useStore((s) => s.autoBackup);
   const setAutoBackup = useStore((s) => s.setAutoBackup);
+  const backupDir = useStore((s) => s.backupDir);
+  const setBackupDir = useStore((s) => s.setBackupDir);
   const lang = useStore((s) => s.lang);
   const setLang = useStore((s) => s.setLang);
   const backupVault = useStore((s) => s.backupVault);
@@ -162,12 +164,24 @@ export default function SettingsScreen() {
     setBusy("backup");
     try {
       const path = await backupVault();
-      notify(`${t("Backup written to")}:\n${path}`, "success");
+      const external = backupDir ? `\n+ ${backupDir}` : "";
+      notify(`${t("Backup written to")}:\n${path}${external}`, "success");
     } catch (error) {
       notify(`${t("Backup failed")}: ${error}`, "danger");
     } finally {
       setBusy(null);
     }
+  };
+
+  const chooseBackupDir = async () => {
+    const selection = await openDialog({ directory: true, multiple: false });
+    if (!selection) return;
+    await setBackupDir(selection as string);
+    notify(t("External backup folder set."), "success");
+  };
+
+  const clearBackupDir = async () => {
+    await setBackupDir(null);
   };
 
   const revealVault = async () => {
@@ -355,6 +369,23 @@ export default function SettingsScreen() {
                 <button className="btn primary" onClick={() => void backupNow()} disabled={busy === "backup"}>
                   {busy === "backup" ? t("Backing up…") : t("Back up now")}
                 </button>
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="info">
+                <h4>{t("External backup folder")}</h4>
+                <div className="desc">{t("Also copies each backup to a folder outside the vault, e.g. an external drive or cloud-synced folder.")}</div>
+                {backupDir && <div className="desc">{backupDir}</div>}
+              </div>
+              <div className="control">
+                <button className="btn" onClick={() => void chooseBackupDir()}>
+                  {backupDir ? t("Change folder…") : t("Choose folder…")}
+                </button>
+                {backupDir && (
+                  <button className="btn ghost" onClick={() => void clearBackupDir()}>
+                    {t("Clear")}
+                  </button>
+                )}
               </div>
             </div>
           </div>
