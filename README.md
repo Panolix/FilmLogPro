@@ -29,14 +29,14 @@ Installers are available on the [Releases](https://github.com/Panolix/FilmLogPro
 
 | Platform | Installer |
 | --- | --- |
-| Windows x64 | `FilmLogPro-<version>-windows-x64-setup.exe` — per-user NSIS installer; includes the WebView2 offline runtime |
-| macOS (Apple Silicon) | `FilmLogPro_<version>_aarch64.dmg` |
-| Linux x64 (Debian/Ubuntu) | `FilmLogPro_<version>_amd64.deb` |
+| Windows x64 | `FilmLogPro-<version>-windows-x64-setup.exe` — per-user Inno Setup wizard; includes the WebView2 offline runtime |
+| macOS (Apple Silicon) | `FilmLogPro-<version>-macos-arm64.dmg` |
+| Linux x64 (Debian/Ubuntu) | `FilmLogPro-<version>-linux-amd64.deb` |
 
 On Linux, install the package with:
 
 ```bash
-sudo apt install ./FilmLogPro_<version>_amd64.deb
+sudo apt install ./FilmLogPro-<version>-linux-amd64.deb
 ```
 
 > **macOS:** FilmLogPro requires Apple Silicon (M-series / arm64). Intel Macs are not supported.
