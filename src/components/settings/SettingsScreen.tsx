@@ -136,8 +136,6 @@ export default function SettingsScreen() {
   const sessions = useStore((s) => s.sessions);
   const accent = useStore((s) => s.accent);
   const setAccent = useStore((s) => s.setAccent);
-  const theme = useStore((s) => s.theme);
-  const setTheme = useStore((s) => s.setTheme);
   const autoBackup = useStore((s) => s.autoBackup);
   const setAutoBackup = useStore((s) => s.setAutoBackup);
   const backupDir = useStore((s) => s.backupDir);
@@ -316,19 +314,6 @@ export default function SettingsScreen() {
                     onKeyDown={onActivate(() => void setAccent(a.color))}
                   />
                 ))}
-              </div>
-            </div>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("Theme")}</h4>
-                <div className="desc">{t("Switch between dark and light. The accent color carries through both.")}</div>
-              </div>
-              <div className="control">
-                <div className="seg">
-                  <SegButton on={theme === "dark"} label={t("Dark")} onClick={() => void setTheme("dark")} />
-                  <SegButton on={theme === "light"} label={t("Light")} onClick={() => void setTheme("light")} />
-                  <SegButton on={theme === "system"} label={t("System")} onClick={() => void setTheme("system")} />
-                </div>
               </div>
             </div>
             <div className="set-row">

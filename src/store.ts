@@ -34,7 +34,6 @@ const VAULT_KEY = "vaultPath";
 const GEAR_FILE = "gear.json";
 const CHEMISTRY_FILE = "chemistry.json";
 
-type ThemeSetting = "dark" | "light" | "system";
 type AutoBackupSetting = "off" | "daily" | "weekly";
 
 function isCorruptJsonError(error: unknown): boolean {
@@ -42,8 +41,6 @@ function isCorruptJsonError(error: unknown): boolean {
   return message.includes("Invalid JSON");
 }
 
-const mql = window.matchMedia("(prefers-color-scheme: light)");
-let mqlBound = false;
 let backupTimerBound = false;
 
 const EMPTY_GEAR: GearData = { cameras: [], lenses: [], maintenance: [] };
@@ -118,7 +115,6 @@ interface AppState {
   selectedRollId: string | null;
   focusFrame: { rollId: string; index: number } | null;
   accent: string;
-  theme: ThemeSetting;
   lang: "en" | "de";
   autoBackup: AutoBackupSetting;
   backupDir: string | null;
@@ -136,7 +132,6 @@ interface AppState {
   closeRoll: () => void;
   setPaletteOpen: (open: boolean) => void;
   setAccent: (color: string, persist?: boolean) => Promise<void>;
-  setTheme: (theme: ThemeSetting) => Promise<void>;
   setLang: (lang: "en" | "de") => Promise<void>;
   setAutoBackup: (value: AutoBackupSetting) => Promise<void>;
   setBackupDir: (dir: string | null) => Promise<void>;
@@ -348,22 +343,6 @@ async function maxTrashedRollNumber(): Promise<number> {
   }
 }
 
-function applyTheme(theme: ThemeSetting, accent: string) {
-  const effective = theme === "system" ? (mql.matches ? "light" : "dark") : theme;
-  if (effective === "light") {
-    document.documentElement.dataset.theme = "light";
-    if (accent === "#ffb366") {
-      document.documentElement.style.removeProperty("--accent");
-      document.documentElement.style.removeProperty("--accent-dim");
-    } else {
-      applyAccent(accent);
-    }
-  } else {
-    delete document.documentElement.dataset.theme;
-    applyAccent(accent);
-  }
-}
-
 export const useStore = create<AppState>((set, get) => ({
   ready: false,
   vaultPath: null,
@@ -376,7 +355,6 @@ export const useStore = create<AppState>((set, get) => ({
   selectedRollId: null,
   focusFrame: null,
   accent: "#ffb366",
-  theme: "dark",
   lang: "en",
   autoBackup: "off",
   backupDir: null,
@@ -436,17 +414,6 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 
-  setTheme: async (theme) => {
-    applyTheme(theme, get().accent);
-    set({ theme });
-    try {
-      const settings = await load(SETTINGS_STORE, { autoSave: true });
-      await settings.set("theme", theme);
-    } catch {
-      return;
-    }
-  },
-
   setAutoBackup: async (value) => {
     set({ autoBackup: value });
     try {
@@ -478,7 +445,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   setAccent: async (color, persist = true) => {
-    applyTheme(get().theme, color);
+    applyAccent(color);
     set({ accent: color });
     if (persist) {
       try {
@@ -495,7 +462,6 @@ export const useStore = create<AppState>((set, get) => ({
       const settings = await load(SETTINGS_STORE, { autoSave: true });
       const saved = await settings.get<string>(VAULT_KEY);
       const accent = await settings.get<string>("accentColor");
-      const theme = await settings.get<ThemeSetting>("theme");
       const autoBackup = await settings.get<AutoBackupSetting>("autoBackup");
       const backupDir = await settings.get<string>("backupDir");
       const recents = await settings.get<string[]>("vaultRecents");
@@ -507,10 +473,6 @@ export const useStore = create<AppState>((set, get) => ({
         applyAccent(accent);
         set({ accent });
       }
-      if (theme === "light" || theme === "dark" || theme === "system") {
-        applyTheme(theme, accent ?? "#ffb366");
-        set({ theme });
-      }
       if (autoBackup === "daily" || autoBackup === "weekly") {
         set({ autoBackup });
       }
@@ -519,13 +481,6 @@ export const useStore = create<AppState>((set, get) => ({
       }
       if (recents) {
         set({ vaultRecents: recents });
-      }
-      if (!mqlBound) {
-        mqlBound = true;
-        mql.addEventListener("change", () => {
-          const state = get();
-          if (state.theme === "system") applyTheme("system", state.accent);
-        });
       }
       if (saved) {
         const info = await initVault(saved);
