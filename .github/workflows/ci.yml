@@ -2,9 +2,13 @@ name: 'CI'
 
 on:
   push:
+    # Without an explicit `branches` filter, `tags-ignore` alone makes GitHub
+    # skip branch pushes entirely; keep main pushes building (and tags ignored).
+    branches: [main]
     tags-ignore:
       - 'v*'
   pull_request:
+  workflow_dispatch:
 
 jobs:
   frontend:
