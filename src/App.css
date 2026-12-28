@@ -540,13 +540,6 @@ tr:hover td { background: var(--surface-2); }
   min-width: 2ch;
   font-variant-numeric: tabular-nums;
 }
-/* Reserved digit slot keeps filter chips in place as counts cross 9 → 10. */
-.count-slot {
-  display: inline-block;
-  min-width: 2ch;
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-}
 
 .empty-state {
     color: var(--dim);

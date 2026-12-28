@@ -113,16 +113,23 @@ export default function RollsScreen() {
       </div>
 
       <div className="filter-bar">
-        {STATUS_ORDER.map((status) => (
-          <button
-            key={status}
-            className={`chip${filter === status ? " on" : ""}`}
-            onClick={() => setFilter(status)}
-          >
-            {status === "all" ? t("All") : rollStatusText(status)} ·{" "}
-            <span className="count-slot">{counts.get(status) ?? 0}</span>
-          </button>
-        ))}
+        {STATUS_ORDER.map((status) => {
+          const label = status === "all" ? t("All") : rollStatusText(status);
+          const count = counts.get(status) ?? 0;
+          return (
+            <button
+              key={status}
+              className={`chip${filter === status ? " on" : ""}`}
+              onClick={() => setFilter(status)}
+            >
+              {/* Invisible widest count reserves the chip width without padding the visible label. */}
+              <span className="grid justify-items-center tabular-nums">
+                <span className="invisible col-start-1 row-start-1" aria-hidden="true">{`${label} · 99`}</span>
+                <span className="col-start-1 row-start-1">{`${label} · ${count}`}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {visible.length === 0 ? (
