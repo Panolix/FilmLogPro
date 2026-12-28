@@ -212,7 +212,15 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
           onClick={() => void submit()}
           disabled={saving || pickedIds.length === 0}
         >
-          {saving ? t("Saving…") : `${t("Log session")} (${pickedIds.length} ${pickedIds.length === 1 ? t("roll") : t("rolls")})`}
+          {/* Invisible widest label keeps Cancel in place as the roll count changes. */}
+          <span className="grid justify-items-center tabular-nums">
+            <span className="invisible col-start-1 row-start-1" aria-hidden="true">
+              {`${t("Log session")} (99 ${t("rolls")})`}
+            </span>
+            <span className="col-start-1 row-start-1">
+              {saving ? t("Saving…") : `${t("Log session")} (${pickedIds.length} ${pickedIds.length === 1 ? t("roll") : t("rolls")})`}
+            </span>
+          </span>
         </button>
       </div>
     </Modal>

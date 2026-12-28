@@ -119,7 +119,8 @@ export default function RollsScreen() {
             className={`chip${filter === status ? " on" : ""}`}
             onClick={() => setFilter(status)}
           >
-            {status === "all" ? t("All") : rollStatusText(status)} · {counts.get(status) ?? 0}
+            {status === "all" ? t("All") : rollStatusText(status)} ·{" "}
+            <span className="count-slot">{counts.get(status) ?? 0}</span>
           </button>
         ))}
       </div>

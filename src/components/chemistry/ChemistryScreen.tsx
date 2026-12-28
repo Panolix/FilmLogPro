@@ -483,7 +483,7 @@ export default function ChemistryScreen({
                             >
                               −
                             </button>
-                            {entry.rollsLeft}
+                            <span className="stepper-value">{entry.rollsLeft}</span>
                             <button
                               className="btn"
                               onClick={() => void updateFilmStockEntry(entry.stockRef, { rollsLeft: entry.rollsLeft + 1 })}
