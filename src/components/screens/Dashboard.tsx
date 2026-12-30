@@ -10,7 +10,6 @@ import { expiryStatus } from "../../utils/expiry";
 
 export default function Dashboard() {
   const t = useT();
-  const vaultInfo = useStore((s) => s.vaultInfo);
   const rolls = useStore((s) => s.rolls);
   const gear = useStore((s) => s.gear);
   const chemistry = useStore((s) => s.chemistry);
@@ -84,11 +83,10 @@ export default function Dashboard() {
       <div className="topbar">
         <div>
           <h1>{t("Dashboard")}</h1>
-          <div className="sub">{t("Vault ready")} · {vaultInfo?.path}</div>
         </div>
         <div className="actions">
           <button className="search" onClick={() => setPaletteOpen(true)}>
-            {t("Search everything…")}<kbd>{shortcutLabel}</kbd>
+            <span className="search-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>{t("Search everything…")}</span><kbd>{shortcutLabel}</kbd>
           </button>
         </div>
       </div>

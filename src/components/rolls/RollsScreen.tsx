@@ -123,9 +123,9 @@ export default function RollsScreen() {
               onClick={() => setFilter(status)}
             >
               {/* Invisible widest count reserves the chip width without padding the visible label. */}
-              <span className="grid justify-items-center tabular-nums">
-                <span className="invisible col-start-1 row-start-1" aria-hidden="true">{`${label} · 99`}</span>
-                <span className="col-start-1 row-start-1">{`${label} · ${count}`}</span>
+              <span className="count-stack tabular-nums">
+                <span className="count-ghost" aria-hidden="true">{`${label} · 99`}</span>
+                <span>{`${label} · ${count}`}</span>
               </span>
             </button>
           );

@@ -24,7 +24,6 @@ export default function Sidebar() {
   const screen = useStore((s) => s.screen);
   const setScreen = useStore((s) => s.setScreen);
   const closeRoll = useStore((s) => s.closeRoll);
-  const vaultInfo = useStore((s) => s.vaultInfo);
   const gear = useStore((s) => s.gear);
   const rolls = useStore((s) => s.rolls);
   const sessions = useStore((s) => s.sessions);
@@ -112,10 +111,6 @@ export default function Sidebar() {
           <span>{t("Settings")}</span>
         </button>
       </nav>
-      <div className="vault">
-        <small>{t("Vault")}</small>
-        <span>{vaultInfo?.path ?? "—"}</span>
-      </div>
     </aside>
   );
 }

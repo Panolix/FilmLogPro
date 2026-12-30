@@ -100,18 +100,12 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
             </label>
             <label className="form-field">
               <span>{t("Film format")}</span>
-              <input
-                list="format-list"
-                value={format}
-                onChange={(e) => setFormat(e.target.value)}
-                placeholder="135"
-              />
-              <datalist id="format-list">
-                <option value="135" />
-                <option value="120" />
-                <option value="110" />
-                <option value="Sheet" />
-              </datalist>
+              <select value={format} onChange={(e) => setFormat(e.target.value)}>
+                <option value="135">135</option>
+                <option value="120">120</option>
+                <option value="110">110</option>
+                <option value="Sheet">Sheet</option>
+              </select>
             </label>
             <label className="form-field">
               <span>{t("Mount")}</span>

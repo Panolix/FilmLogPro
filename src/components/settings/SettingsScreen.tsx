@@ -273,141 +273,129 @@ export default function SettingsScreen() {
         </div>
       </div>
 
-      <div className="two-col">
-        <div>
-          <div className="panel" style={{ marginBottom: "var(--sp-4)" }}>
-            <h2>{t("Vault")}</h2>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("Vault location")}</h4>
-                <div className="desc">{vaultInfo?.path}</div>
-                <div className="desc">
-                  {(rolls ?? []).length} {t("rolls")} · {frames} {t("frames")} · {gear?.cameras.length ?? 0} {t("Cameras")} · {sessions?.length ?? 0} {t("Sessions")}
-                </div>
-              </div>
-              <div className="control">
-                <button className="btn" onClick={() => setSwitchOpen(true)}>{t("Switch vault…")}</button>
-                <button className="btn" onClick={() => void revealVault()}>{t("Reveal")}</button>
-              </div>
+      <div className="panel" style={{ marginBottom: "var(--sp-4)" }}>
+        <h2>{t("Vault")} &amp; {t("Backup")}</h2>
+        <div className="set-row">
+          <div className="info">
+            <h4>{t("Vault location")}</h4>
+            <div className="desc">{vaultInfo?.path}</div>
+            <div className="desc">
+              {(rolls ?? []).length} {t("rolls")} · {frames} {t("frames")} · {gear?.cameras.length ?? 0} {t("Cameras")} · {sessions?.length ?? 0} {t("Sessions")}
             </div>
           </div>
+          <div className="control">
+            <button className="btn" onClick={() => setSwitchOpen(true)}>{t("Switch vault…")}</button>
+            <button className="btn" onClick={() => void revealVault()}>{t("Reveal")}</button>
+          </div>
+        </div>
+        <div className="set-row">
+          <div className="info">
+            <h4>{t("Automatic backups")}</h4>
+            <div className="desc">{t("Copies every vault JSON file into the .filmlogpro/backups folder — scans are never copied.")}</div>
+          </div>
+          <div className="control">
+            <select
+              className="input"
+              value={autoBackup}
+              onChange={(e) => void setAutoBackup(e.target.value as "off" | "daily" | "weekly")}
+            >
+              <option value="off">{t("Auto: off")}</option>
+              <option value="daily">{t("Auto: daily")}</option>
+              <option value="weekly">{t("Auto: weekly")}</option>
+            </select>
+            <button className="btn" onClick={() => setBackupsOpen(true)}>{t("Backups…")}</button>
+            <button className="btn primary" onClick={() => void backupNow()} disabled={busy === "backup"}>
+              {busy === "backup" ? t("Backing up…") : t("Back up now")}
+            </button>
+          </div>
+        </div>
+        <div className="set-row">
+          <div className="info">
+            <h4>{t("External backup folder")}</h4>
+            <div className="desc">{t("Also copies each backup to a folder outside the vault, e.g. an external drive or cloud-synced folder.")}</div>
+            {backupDir && <div className="desc">{backupDir}</div>}
+          </div>
+          <div className="control">
+            <button className="btn" onClick={() => void chooseBackupDir()}>
+              {backupDir ? t("Change folder…") : t("Choose folder…")}
+            </button>
+            {backupDir && (
+              <button className="btn ghost" onClick={() => void clearBackupDir()}>
+                {t("Clear")}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
 
-          <div className="panel" style={{ marginBottom: "var(--sp-4)" }}>
-            <h2>{t("Appearance")}</h2>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("Accent color")}</h4>
-                <div className="desc">{t("Highlights, active states, progress bars.")}</div>
-              </div>
-              <div className="control">
-                {ACCENTS.map((a) => (
-                  <span
-                    key={a.color}
-                    className={`swatch${accent === a.color ? " on" : ""}`}
-                    style={{ background: a.color }}
-                    title={accentText(a.color)}
-                    aria-label={accentText(a.color)}
-                    aria-pressed={accent === a.color}
-                    onClick={() => void setAccent(a.color)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={onActivate(() => void setAccent(a.color))}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("Language")}</h4>
-                <div className="desc">{t("Interface language — translations are embedded, nothing is fetched.")}</div>
-              </div>
-              <div className="control">
-                <div className="seg">
-                  <SegButton on={lang === "en"} label="English" onClick={() => void setLang("en")} />
-                  <SegButton on={lang === "de"} label="Deutsch" onClick={() => void setLang("de")} />
-                </div>
-              </div>
+      <div className="panel" style={{ marginBottom: "var(--sp-4)" }}>
+        <h2>{t("Appearance")}</h2>
+        <div className="set-row">
+          <div className="info">
+            <h4>{t("Accent color")}</h4>
+            <div className="desc">{t("Highlights, active states, progress bars.")}</div>
+          </div>
+          <div className="control">
+            {ACCENTS.map((a) => (
+              <span
+                key={a.color}
+                className={`swatch${accent === a.color ? " on" : ""}`}
+                style={{ background: a.color }}
+                aria-label={accentText(a.color)}
+                aria-pressed={accent === a.color}
+                onClick={() => void setAccent(a.color)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={onActivate(() => void setAccent(a.color))}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="set-row">
+          <div className="info">
+            <h4>{t("Language")}</h4>
+            <div className="desc">{t("Interface language — translations are embedded, nothing is fetched.")}</div>
+          </div>
+          <div className="control">
+            <div className="seg">
+              <SegButton on={lang === "en"} label="English" onClick={() => void setLang("en")} />
+              <SegButton on={lang === "de"} label="Deutsch" onClick={() => void setLang("de")} />
             </div>
           </div>
         </div>
+      </div>
 
-        <div>
-          <div className="panel" style={{ marginBottom: "var(--sp-4)" }}>
-            <h2>{t("Backup")}</h2>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("Automatic backups")}</h4>
-                <div className="desc">{t("Copies every vault JSON file into the .filmlogpro/backups folder — scans are never copied.")}</div>
-              </div>
-              <div className="control">
-                <select
-                  className="input"
-                  value={autoBackup}
-                  onChange={(e) => void setAutoBackup(e.target.value as "off" | "daily" | "weekly")}
-                  title={t("Automatic backup on app start, when the last one is older than the interval")}
-                >
-                  <option value="off">{t("Auto: off")}</option>
-                  <option value="daily">{t("Auto: daily")}</option>
-                  <option value="weekly">{t("Auto: weekly")}</option>
-                </select>
-                <button className="btn" onClick={() => setBackupsOpen(true)}>{t("Backups…")}</button>
-                <button className="btn primary" onClick={() => void backupNow()} disabled={busy === "backup"}>
-                  {busy === "backup" ? t("Backing up…") : t("Back up now")}
-                </button>
-              </div>
-            </div>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("External backup folder")}</h4>
-                <div className="desc">{t("Also copies each backup to a folder outside the vault, e.g. an external drive or cloud-synced folder.")}</div>
-                {backupDir && <div className="desc">{backupDir}</div>}
-              </div>
-              <div className="control">
-                <button className="btn" onClick={() => void chooseBackupDir()}>
-                  {backupDir ? t("Change folder…") : t("Choose folder…")}
-                </button>
-                {backupDir && (
-                  <button className="btn ghost" onClick={() => void clearBackupDir()}>
-                    {t("Clear")}
-                  </button>
-                )}
-              </div>
-            </div>
+      <div className="panel">
+        <h2>{t("Data")} &amp; {t("About")}</h2>
+        <div className="set-row">
+          <div className="info">
+            <h4>{t("Export")}</h4>
+            <div className="desc">{t("Full JSON bundle or flat CSV of all rolls.")}</div>
           </div>
-
-          <div className="panel" style={{ marginBottom: "var(--sp-4)" }}>
-            <h2>{t("Data")}</h2>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("Export")}</h4>
-                <div className="desc">{t("Full JSON bundle or flat CSV of all rolls.")}</div>
-              </div>
-              <div className="control">
-                <ExportJsonModalButton />
-                <button className="btn" onClick={() => void exportCsv()} disabled={busy === "csv"}>
-                  {busy === "csv" ? t("Exporting…") : t("Export CSV")}
-                </button>
-                <button className="btn" onClick={() => void importBundleNow()}>{t("Import…")}</button>
-              </div>
-            </div>
-            <div className="set-row">
-              <div className="info">
-                <h4>{t("Trash")}</h4>
-                <div className="desc">{t("Deleted rolls and sessions are kept here until you restore or purge them.")}</div>
-              </div>
-              <div className="control">
-                <button className="btn" onClick={() => setTrashOpen(true)}>{t("Browse Trash…")}</button>
-              </div>
-            </div>
+          <div className="control">
+            <ExportJsonModalButton />
+            <button className="btn" onClick={() => void exportCsv()} disabled={busy === "csv"}>
+              {busy === "csv" ? t("Exporting…") : t("Export CSV")}
+            </button>
+            <button className="btn" onClick={() => void importBundleNow()}>{t("Import…")}</button>
           </div>
-
-          <div className="panel">
-            <h2>{t("About")}</h2>
-            <div className="kv">
-              <span className="k">{t("Version")}</span><span>{appVersion ?? "—"}</span>
-              <span className="k">{t("License")}</span><span>CC BY-NC-SA 4.0 · © 2025-2026 Panagiotis Smponias</span>
-              <span className="k">{t("Data")}</span><span>{t("Local-first JSON vault — no accounts, no cloud")}</span>
-            </div>
+        </div>
+        <div className="set-row">
+          <div className="info">
+            <h4>{t("Trash")}</h4>
+            <div className="desc">{t("Deleted rolls and sessions are kept here until you restore or purge them.")}</div>
+          </div>
+          <div className="control">
+            <button className="btn" onClick={() => setTrashOpen(true)}>{t("Browse Trash…")}</button>
+          </div>
+        </div>
+        <div className="set-row">
+          <div className="info">
+            <h4>{t("About")}</h4>
+            <div className="desc">{t("Local-first JSON vault — no accounts, no cloud")}</div>
+          </div>
+          <div className="control" style={{ color: "var(--dim)", fontSize: "var(--text-xs)", fontVariantNumeric: "tabular-nums" }}>
+            <span>v{appVersion ?? "—"} · CC BY-NC-SA 4.0</span>
           </div>
         </div>
       </div>
