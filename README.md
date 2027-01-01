@@ -18,7 +18,7 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 
 ![FilmLogPro dashboard](docs/screenshots/dashboard.webp)
 
-**Dashboard** — vault totals for rolls, cameras, rolls awaiting development and keeper rate, attention items for expiring film stock and chemistry capacity, active rolls with status pills, and recent keepers.
+**Dashboard** — vault totals for rolls, rolls loaded in cameras, rolls awaiting development and keeper rate, attention items for expiring film stock and chemistry capacity, active rolls with status pills, and recent keepers.
 
 <table align="center">
   <tr>
