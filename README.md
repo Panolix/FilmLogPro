@@ -12,7 +12,7 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 [![CI](https://github.com/Panolix/FilmLogPro/actions/workflows/ci.yml/badge.svg)](https://github.com/Panolix/FilmLogPro/actions/workflows/ci.yml)
 ![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 
-**Current release: v1.0.2** — [release notes](docs/releases/v1.0.2.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
+**Current release: v1.3.0** — [release notes](docs/releases/v1.3.0.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 
 ## Features
 
@@ -20,7 +20,7 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 - **Gear.** Cameras and lenses with condition, serials and a maintenance log (CLA, light seals, shutter tests, batteries).
 - **Rolls.** Lifecycle from `loaded` to `archived`; optional expiry date, storage location (a roll in the freezer pauses expiry warnings) and roll length with frame progress; manual frame log with ratings, keeper flags, tags, notes, exposure overrides, a linked scan folder and negative archive location.
 - **Darkroom.** Development sessions (multi-roll tanks, lab drop-offs and per-roll lab costs), a personal calibration table built from your own result verdicts, developer capacity tracking with a shopping list, and film-stock inventory with expiry and low-stock status. Loading a roll takes one from tracked stock; deleting it puts one back.
-- **Stats and search.** Rolls by stock, camera usage, keeper rate per camera, monthly activity, estimated spend and cost per keeper; `Ctrl/Cmd+K` search across rolls, frames, gear and sessions.
+- **Stats and search.** Rolls by stock, camera usage, keeper rate per camera, monthly activity, estimated spend and cost per keeper; `Ctrl/Cmd+K` search across rolls, frames, gear, sessions, chemistry and film stock.
 - **Backups and export.** Manual and scheduled backups (including an optional external backup folder outside the vault), restorable trash, JSON bundle import/export and CSV export.
 
 ## Installation
@@ -74,7 +74,7 @@ npm run build
 
 ## Documentation
 
-- [Release notes for v1.0.1](docs/releases/v1.0.1.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
+- [Release notes for v1.3.0](docs/releases/v1.3.0.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 - [Historical notes](docs/HISTORY.md)
 - [Third-party licenses](THIRD_PARTY_LICENSES.md)
 

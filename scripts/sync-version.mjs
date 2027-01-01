@@ -47,6 +47,11 @@ if (!VERSION_PATTERN.test(version)) {
   fail(`Invalid version "${version}". Expected SemVer like 1.2.3 or 1.2.3-beta.1`);
 }
 
+const releaseNotesRel = `docs/releases/v${version}.md`;
+if (!existsSync(resolve(releaseNotesRel))) {
+  fail(`Missing release notes: ${releaseNotesRel}`);
+}
+
 const packageJsonPath = resolve('package.json');
 const packageLockPath = resolve('package-lock.json');
 const tauriConfigPath = resolve('src-tauri', 'tauri.conf.json');
@@ -98,6 +103,35 @@ if (existsSync(cargoLockPath)) {
   const updatedCargoLock = cargoLock.replace(lockVersionPattern, `$1${version}$2`);
   if (writeTextIfChanged(cargoLockPath, updatedCargoLock)) {
     changedFiles.push('src-tauri/Cargo.lock');
+  }
+}
+
+const readmePath = resolve('README.md');
+if (existsSync(readmePath)) {
+  const readme = readFileSync(readmePath, 'utf8');
+  const nextReadme = readme
+    .replace(
+      /\*\*Current release: v[^*]+\*\* — \[release notes\]\([^)]+\)/,
+      `**Current release: v${version}** — [release notes](${releaseNotesRel})`
+    )
+    .replace(
+      /- \[Release notes for v[^\]]+\]\([^)]+\)/,
+      `- [Release notes for v${version}](${releaseNotesRel})`
+    );
+  if (writeTextIfChanged(readmePath, nextReadme)) {
+    changedFiles.push('README.md');
+  }
+}
+
+const historyPath = resolve('docs', 'HISTORY.md');
+if (existsSync(historyPath)) {
+  const history = readFileSync(historyPath, 'utf8');
+  const nextHistory = history.replace(
+    /- Current release notes: \[[^\]]+\]\([^)]+\)/,
+    `- Current release notes: [releases/v${version}.md](releases/v${version}.md)`
+  );
+  if (writeTextIfChanged(historyPath, nextHistory)) {
+    changedFiles.push('docs/HISTORY.md');
   }
 }
 
