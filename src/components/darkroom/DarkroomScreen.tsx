@@ -1,5 +1,6 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import { useT } from "../../i18n";
+import { useStore } from "../../store";
 import DevLogScreen from "../devlog/DevLogScreen";
 import ChemistryScreen from "../chemistry/ChemistryScreen";
 
@@ -7,7 +8,8 @@ type Tab = "sessions" | "chemistry" | "stock";
 
 export default function DarkroomScreen() {
   const t = useT();
-  const [tab, setTab] = useState<Tab>("sessions");
+  const tab = useStore((s) => s.darkroomTab);
+  const setTab = useStore((s) => s.setDarkroomTab);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const tabs: { id: Tab; label: string }[] = [

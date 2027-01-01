@@ -159,7 +159,9 @@ export function accentText(color: string): string {
   }
 }
 
-export function searchResultKindText(kind: "roll" | "frame" | "gear" | "session"): string {
+export function searchResultKindText(
+  kind: "roll" | "frame" | "gear" | "session" | "chemistry" | "stock"
+): string {
   switch (kind) {
     case "roll":
       return tGlobal("roll");
@@ -169,5 +171,9 @@ export function searchResultKindText(kind: "roll" | "frame" | "gear" | "session"
       return tGlobal("gear");
     case "session":
       return tGlobal("session");
+    case "chemistry":
+      return tGlobal("chemistry");
+    case "stock":
+      return tGlobal("stock");
   }
 }

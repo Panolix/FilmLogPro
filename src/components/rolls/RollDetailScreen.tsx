@@ -20,6 +20,7 @@ import { useT, pluralText } from "../../i18n";
 import { onActivate } from "../../utils/a11y";
 import { parseOptionalNumber } from "../../utils/number";
 import { sidecarBaseName } from "../../utils/sidecar";
+import { buildXmp } from "../../utils/xmp";
 import { confirmAction, notify, useFeedback } from "../../feedback";
 import type { Frame, FrameExposure, Roll } from "../../types";
 
@@ -57,7 +58,8 @@ function FrameStars({
 }
 
 function FrameStarsText(rating: number): string {
-  return "★".repeat(rating) + "☆".repeat(5 - rating);
+  const clamped = Number.isFinite(rating) ? Math.max(0, Math.min(5, Math.round(rating))) : 0;
+  return "★".repeat(clamped) + "☆".repeat(5 - clamped);
 }
 
 function FrameChip({
@@ -430,14 +432,6 @@ function DefaultsModal({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   );
 }
 
-function escXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 export default function RollDetailScreen({ roll }: { roll: Roll }) {
   const t = useT();
   const lang = useStore((s) => s.lang);
@@ -483,12 +477,19 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
     frameEditorRef.current?.scrollIntoView({ block: "nearest" });
   }, [selectedFrame]);
 
+  const runSafely = useCallback(
+    (task: () => Promise<unknown>) => {
+      void task().catch((error) => notify(`${t("Failed")}: ${error}`, "danger"));
+    },
+    [t]
+  );
+
   const patchFrame = useCallback(
     (patch: Partial<Frame>) => {
       if (selectedFrame == null) return;
-      void updateFrame(roll.id, selectedFrame, patch);
+      runSafely(() => updateFrame(roll.id, selectedFrame, patch));
     },
-    [selectedFrame, roll.id, updateFrame]
+    [selectedFrame, roll.id, updateFrame, runSafely]
   );
 
   const linkFolder = async () => {
@@ -540,11 +541,7 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
     const nextIndex = roll.frames.reduce((max, f) => Math.max(max, f.index), 0) + 1;
     const nextFrame: Frame = { index: nextIndex, rating: 0, keeper: false, tags: [] };
     setSelectedFrame(nextIndex);
-    void updateRoll(roll.id, { frames: [...roll.frames, nextFrame] });
-  };
-
-  const runSafely = (task: () => Promise<unknown>) => {
-    void task().catch((error) => notify(`${t("Failed")}: ${error}`, "danger"));
+    runSafely(() => updateRoll(roll.id, { frames: [...roll.frames, nextFrame] }));
   };
 
   const removeFrame = async (index: number) => {
@@ -571,15 +568,20 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
         continue;
       }
       const targetName = `${base}.xmp`;
-      if (seen.has(targetName)) {
+      const dedupeKey = targetName.toLowerCase();
+      if (seen.has(dedupeKey)) {
         skipped += 1;
         continue;
       }
-      seen.add(targetName);
+      seen.add(dedupeKey);
       const context = `Roll #${String(roll.number).padStart(3, "0")}, ${stockLabel(roll.stockRef)} @ EI ${roll.ei}${camera ? `, ${camera.name}` : ""}`;
       const description = [f.note, context].filter(Boolean).join(" — ");
-      const subjects = f.tags.map((tag) => `<rdf:li>${escXml(tag)}</rdf:li>`).join("");
-      const xmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/">\n <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="${f.rating}" xmp:Label="${f.keeper ? "Keeper" : ""}" dc:description="${escXml(description)}">${f.tags.length ? `<dc:subject><rdf:Bag>${subjects}</rdf:Bag></dc:subject>` : ""}</rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>`;
+      const xmp = buildXmp({
+        rating: f.rating,
+        keeper: f.keeper,
+        description,
+        tags: f.tags,
+      });
       files.push({
         path: `${roll.scanFolder.replace(/[\\/]+$/, "")}/${targetName}`,
         contents: xmp,
@@ -636,8 +638,11 @@ export default function RollDetailScreen({ roll }: { roll: Roll }) {
   useEffect(() => {
     if (roll.frames.length === 0 || modal !== "none" || confirmOpen || paletteOpen) return;
     const handler = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (target.isContentEditable) return;
       const count = roll.frames.length;
       const currentIndex = roll.frames.findIndex((f) => f.index === selectedFrame);
       const move = (delta: number) => {

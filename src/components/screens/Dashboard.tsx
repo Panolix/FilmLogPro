@@ -3,7 +3,7 @@ import { useStore } from "../../store";
 import { tGlobal, useT, pluralText } from "../../i18n";
 import { stockById, stockLabel } from "../../stocks";
 import { statusBadgeClass } from "../rolls/RollsScreen";
-import { dashboardStatusText, expiryNoteText } from "../../statusLabels";
+import { capacityText, dashboardStatusText, expiryNoteText } from "../../statusLabels";
 import { onActivate } from "../../utils/a11y";
 import { capacityLevel } from "../../utils/chemistry";
 import { expiryStatus } from "../../utils/expiry";
@@ -64,8 +64,8 @@ export default function Dashboard() {
     alerts.push({
       id: c.id,
       text: `${c.name} ${tGlobal("at")} ${Math.round((c.usedRolls / (c.capacityRolls ?? 1)) * 100)}% ${tGlobal("capacity")}`,
-      label: t("Watch"),
-      cls: "res-warn",
+      label: capacityText(level),
+      cls: level === "exhausted" ? "res-bad" : "res-warn",
     });
   }
 

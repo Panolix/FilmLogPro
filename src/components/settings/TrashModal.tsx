@@ -3,25 +3,59 @@ import Modal from "../Modal";
 import { repo } from "../../repo";
 import { useStore } from "../../store";
 import { useT } from "../../i18n";
+import { stockLabel } from "../../stocks";
 import { confirmAction, notify } from "../../feedback";
+import type { DevSession, Roll } from "../../types";
 
 interface TrashEntry {
   name: string;
   origin: string | null;
 }
 
+async function trashItemTitle(entry: TrashEntry): Promise<string> {
+  const fallback = entry.origin ? entry.name.split("__").slice(1).join("__") : entry.name;
+  if (entry.origin === "Rolls") {
+    try {
+      const roll = await repo.readJson<Roll>(`Trash/${entry.name}`);
+      if (roll && typeof roll.number === "number") {
+        return `#${String(roll.number).padStart(3, "0")} — ${stockLabel(roll.stockRef)}`;
+      }
+    } catch {
+      return fallback;
+    }
+  }
+  if (entry.origin === "Dev Sessions") {
+    try {
+      const session = await repo.readJson<DevSession>(`Trash/${entry.name}`);
+      if (session && typeof session.date === "string" && typeof session.developer === "string") {
+        return `${session.date} — ${session.developer}`;
+      }
+    } catch {
+      return fallback;
+    }
+  }
+  return fallback;
+}
+
 export default function TrashModal({ onClose, onChanged }: { onClose: () => void; onChanged?: () => void }) {
   const t = useT();
   const restoreFromTrash = useStore((s) => s.restoreFromTrash);
   const [items, setItems] = useState<TrashEntry[] | null>(null);
+  const [titles, setTitles] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      setItems(await repo.listTrash());
+      const list = await repo.listTrash();
+      setItems(list);
+      const resolved = await Promise.all(
+        list.map(async (entry) => [entry.name, await trashItemTitle(entry)] as const)
+      );
+      setTitles(Object.fromEntries(resolved));
     } catch (error) {
       notify(`${t("Failed to read Trash")}: ${error}`, "danger");
       setItems([]);
+      setTitles({});
     }
   }, [t]);
 
@@ -44,7 +78,7 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
 
   const removeForever = async (entry: TrashEntry) => {
     const ok = await confirmAction(
-      `${t("Permanently delete")} ${entry.name}? ${t("This cannot be undone.")}`,
+      `${t("Permanently delete")} ${titles[entry.name] ?? entry.name}? ${t("This cannot be undone.")}`,
       { confirmLabel: t("Delete forever"), danger: true }
     );
     if (!ok) return;
@@ -98,7 +132,7 @@ export default function TrashModal({ onClose, onChanged }: { onClose: () => void
           {items.map((item) => (
             <div className="row-item" key={item.name}>
               <div className="grow">
-                <div className="title">{item.origin ? item.name.split("__").slice(1).join("__") : item.name}</div>
+                <div className="title">{titles[item.name] ?? (item.origin ? item.name.split("__").slice(1).join("__") : item.name)}</div>
                 <div className="sub">
                   {item.origin ? `${t("from")} ${item.origin}` : t("unknown origin — cannot restore")}
                 </div>

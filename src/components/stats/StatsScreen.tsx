@@ -255,7 +255,9 @@ export default function StatsScreen() {
           {stats.months.map((m) => (
             <div className="vbar" key={m.key}>
               <span className="n">{m.count}</span>
-              <i style={{ height: `${Math.max(2, (m.count / maxMonth) * 100)}%` }} />
+              <div className="vbar-track">
+                <i style={{ height: `${Math.max(2, (m.count / maxMonth) * 100)}%` }} />
+              </div>
               <span>{m.label}</span>
             </div>
           ))}

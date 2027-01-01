@@ -5,7 +5,7 @@ import { rollStatusText, searchResultKindText, verdictText } from "../statusLabe
 import { stockLabel } from "../stocks";
 
 interface Result {
-  kind: "roll" | "frame" | "gear" | "session";
+  kind: "roll" | "frame" | "gear" | "session" | "chemistry" | "stock";
   id: string;
   title: string;
   sub: string;
@@ -47,9 +47,11 @@ export default function CommandPalette() {
   const rolls = useStore((s) => s.rolls);
   const gear = useStore((s) => s.gear);
   const sessions = useStore((s) => s.sessions);
+  const chemistry = useStore((s) => s.chemistry);
   const openRoll = useStore((s) => s.openRoll);
   const openFrame = useStore((s) => s.openFrame);
   const setScreen = useStore((s) => s.setScreen);
+  const setDarkroomTab = useStore((s) => s.setDarkroomTab);
   const setPaletteOpen = useStore((s) => s.setPaletteOpen);
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -66,12 +68,12 @@ export default function CommandPalette() {
         sub: `${rollStatusText(roll.status)} · ${roll.dateLoaded}${roll.location ? ` · ${roll.location}` : ""}`,
       });
       for (const frame of roll.frames) {
-        if (frame.tags.length || frame.note) {
+        if (frame.tags.length || frame.note || frame.fileName) {
           all.push({
             kind: "frame",
             id: `${roll.id}:${frame.index}`,
             title: `#${String(roll.number).padStart(3, "0")} · ${t("Frame")} ${frame.index}`,
-            sub: [...frame.tags, frame.note].filter(Boolean).join(" · "),
+            sub: [...frame.tags, frame.note, frame.fileName].filter(Boolean).join(" · "),
           });
         }
       }
@@ -90,6 +92,22 @@ export default function CommandPalette() {
         sub: session.notes ?? session.results.map((r) => verdictText(r.verdict)).join(", "),
       });
     }
+    for (const item of chemistry?.chemistry ?? []) {
+      all.push({
+        kind: "chemistry",
+        id: item.id,
+        title: item.name,
+        sub: `${t("Chemistry")} · ${item.usedRolls}${item.capacityRolls ? `/${item.capacityRolls}` : ""}`,
+      });
+    }
+    for (const entry of chemistry?.filmStock ?? []) {
+      all.push({
+        kind: "stock",
+        id: entry.stockRef,
+        title: stockLabel(entry.stockRef),
+        sub: `${t("Film stock")} · ${entry.rollsLeft} ${t("rolls")}`,
+      });
+    }
 
     if (terms.length === 0) {
       return all.filter((r) => r.kind === "roll").slice(0, 8);
@@ -100,7 +118,7 @@ export default function CommandPalette() {
         return terms.every((term) => haystack.includes(term));
       })
       .slice(0, 12);
-  }, [query, rolls, gear, sessions, t]);
+  }, [query, rolls, gear, sessions, chemistry, t]);
 
   useEffect(() => {
     setCursor(0);
@@ -115,10 +133,14 @@ export default function CommandPalette() {
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPaletteOpen(false);
+      if (event.key !== "Escape") return;
+      // Close only the palette, never a modal that happens to be underneath it.
+      event.preventDefault();
+      event.stopPropagation();
+      setPaletteOpen(false);
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
   }, [setPaletteOpen]);
 
   const activate = (result: Result) => {
@@ -128,7 +150,18 @@ export default function CommandPalette() {
       openFrame(rollId, Number(index));
     }
     if (result.kind === "gear") setScreen("gear");
-    if (result.kind === "session") setScreen("darkroom");
+    if (result.kind === "session") {
+      setDarkroomTab("sessions");
+      setScreen("darkroom");
+    }
+    if (result.kind === "chemistry") {
+      setDarkroomTab("chemistry");
+      setScreen("darkroom");
+    }
+    if (result.kind === "stock") {
+      setDarkroomTab("stock");
+      setScreen("darkroom");
+    }
     setPaletteOpen(false);
   };
 

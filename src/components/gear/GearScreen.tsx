@@ -5,7 +5,7 @@ import { useT } from "../../i18n";
 import { useStore } from "../../store";
 import { conditionText, maintenanceKindText } from "../../statusLabels";
 import { confirmAction, notify } from "../../feedback";
-import type { Camera, Lens } from "../../types";
+import type { Camera, Lens, MaintenanceEntry } from "../../types";
 
 type ModalState =
   | { kind: "none" }
@@ -13,7 +13,8 @@ type ModalState =
   | { kind: "camera-edit"; camera: Camera }
   | { kind: "lens-add" }
   | { kind: "lens-edit"; lens: Lens }
-  | { kind: "maintenance" };
+  | { kind: "maintenance" }
+  | { kind: "maintenance-edit"; entry: MaintenanceEntry };
 
 function conditionBadge(condition: string): string {
   if (condition === "Excellent") return "b-good";
@@ -26,6 +27,7 @@ export default function GearScreen() {
   const gear = useStore((s) => s.gear);
   const deleteCamera = useStore((s) => s.deleteCamera);
   const deleteLens = useStore((s) => s.deleteLens);
+  const deleteMaintenance = useStore((s) => s.deleteMaintenance);
   const [modal, setModal] = useState<ModalState>({ kind: "none" });
 
   const maintenance = useMemo(
@@ -168,7 +170,7 @@ export default function GearScreen() {
           <div className="table-card">
             <table>
               <thead>
-              <tr><th>{t("Date")}</th><th>{t("Item")}</th><th>{t("Type")}</th><th>{t("Details")}</th></tr>
+              <tr><th>{t("Date")}</th><th>{t("Item")}</th><th>{t("Type")}</th><th>{t("Details")}</th><th></th></tr>
               </thead>
               <tbody>
               {maintenance.map((entry) => (
@@ -177,6 +179,28 @@ export default function GearScreen() {
                   <td><b>{gearName(entry.gearId)}</b></td>
                   <td>{maintenanceKindText(entry.kind)}</td>
                   <td>{entry.details || "—"}</td>
+                  <td>
+                    <span className="row-actions">
+                      <button className="btn" onClick={() => setModal({ kind: "maintenance-edit", entry })}>{t("Edit")}</button>
+                      <button
+                        className="btn ghost"
+                        onClick={async () => {
+                          const ok = await confirmAction(`${t("Delete")} ${maintenanceKindText(entry.kind)} ${entry.date}?`, {
+                            confirmLabel: t("Delete"),
+                            danger: true,
+                          });
+                          if (!ok) return;
+                          try {
+                            await deleteMaintenance(entry.id);
+                          } catch (error) {
+                            notify(`${t("Failed")}: ${error}`, "danger");
+                          }
+                        }}
+                      >
+                        {t("Delete")}
+                      </button>
+                    </span>
+                  </td>
                 </tr>
               ))}
               </tbody>
@@ -190,6 +214,9 @@ export default function GearScreen() {
       {modal.kind === "lens-add" && <GearFormModal mode="lens-add" onClose={() => setModal({ kind: "none" })} />}
       {modal.kind === "lens-edit" && <GearFormModal mode="lens-edit" initial={modal.lens} onClose={() => setModal({ kind: "none" })} />}
       {modal.kind === "maintenance" && <MaintenanceModal onClose={() => setModal({ kind: "none" })} />}
+      {modal.kind === "maintenance-edit" && (
+        <MaintenanceModal entry={modal.entry} onClose={() => setModal({ kind: "none" })} />
+      )}
     </>
   );
 }
