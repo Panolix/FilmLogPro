@@ -9,6 +9,7 @@ type PendingWrite = {
 
 const pendingWrites = new Map<string, PendingWrite>();
 const failedWrites = new Map<string, unknown>();
+const blockedPaths = new Set<string>();
 let errorReported = false;
 let writeErrorHandler: ((relPath: string, error: unknown | null) => void) | null = null;
 
@@ -19,29 +20,72 @@ export function setWriteErrorHandler(
 }
 
 export async function retryFailedWrites(): Promise<void> {
-  const entries = [...failedWrites.entries()];
-  failedWrites.clear();
+  const keys = [...failedWrites.keys()];
   let firstError: unknown = null;
-  for (const [relPath, value] of entries) {
+  for (const relPath of keys) {
+    // A trashed/deleted file may have been discarded while earlier retries ran.
+    if (blockedPaths.has(relPath) || !failedWrites.has(relPath)) continue;
+    // A newer coalesced write for the same file supersedes the failed snapshot.
+    if (pendingWrites.has(relPath)) continue;
+    const value = failedWrites.get(relPath);
     try {
       await writeJsonQueued(relPath, value, 0);
     } catch (error) {
-      if (!failedWrites.has(relPath)) failedWrites.set(relPath, value);
       if (firstError === null) firstError = error;
     }
   }
   if (firstError !== null) throw firstError;
 }
 
+/** Drops a failed snapshot for a path that no longer exists (e.g. it was trashed). */
+export function discardFailedWrite(relPath: string): void {
+  if (!failedWrites.delete(relPath)) return;
+  if (errorReported && failedWrites.size === 0) {
+    errorReported = false;
+    writeErrorHandler?.(relPath, null);
+  }
+}
+
 /**
- * Flushes coalesced writes and retries previously failed ones. Throws if any
- * write still cannot be saved, leaving the failed entries queued for a later
- * retry. Use before destructive vault operations so stale snapshots never
- * land after the operation.
+ * Blocks new writes for a path that is about to be trashed, cancels its
+ * pending timer/failed snapshot and rejects waiting callers so no write can
+ * land after the file has been moved to Trash.
+ */
+export function blockWrites(relPath: string): void {
+  blockedPaths.add(relPath);
+  discardFailedWrite(relPath);
+  const entry = pendingWrites.get(relPath);
+  if (!entry) return;
+  if (entry.timer !== null) {
+    clearTimeout(entry.timer);
+    entry.timer = null;
+  }
+  if (!entry.inFlight) {
+    pendingWrites.delete(relPath);
+    const listeners = entry.listeners;
+    entry.listeners = [];
+    for (const listener of listeners) listener.reject(new Error(`Write cancelled: ${relPath}`));
+  }
+}
+
+export function unblockWrites(relPath: string): void {
+  blockedPaths.delete(relPath);
+}
+
+/**
+ * Flushes coalesced writes and retries previously failed ones until nothing is
+ * left queued (an awaited flush can queue follow-up writes such as stock
+ * adjustments). Throws if any write still cannot be saved, leaving the failed
+ * entries queued for a later retry. Use before destructive vault operations so
+ * stale snapshots never land after the operation.
  */
 export async function flushAllWrites(): Promise<void> {
-  await flushQueuedWrites();
-  await retryFailedWrites();
+  for (let pass = 0; pass < 20; pass += 1) {
+    if (pendingWrites.size > 0) await flushQueuedWrites();
+    if (failedWrites.size > 0) await retryFailedWrites();
+    if (pendingWrites.size === 0 && failedWrites.size === 0) return;
+  }
+  throw new Error("Could not finish saving all pending changes");
 }
 
 export function clearFailedWrites(): void {
@@ -73,9 +117,11 @@ async function drain(relPath: string, entry: PendingWrite): Promise<void> {
         writeErrorHandler?.(relPath, null);
       }
     } catch (error) {
-      failedWrites.set(relPath, entry.snapshot);
-      errorReported = true;
-      writeErrorHandler?.(relPath, error);
+      if (!blockedPaths.has(relPath)) {
+        failedWrites.set(relPath, entry.snapshot);
+        errorReported = true;
+        writeErrorHandler?.(relPath, error);
+      }
       settle(relPath, entry, error);
       return;
     }
@@ -87,6 +133,9 @@ async function drain(relPath: string, entry: PendingWrite): Promise<void> {
 }
 
 export function writeJsonQueued(relPath: string, value: unknown, coalesceMs = 200): Promise<void> {
+  if (blockedPaths.has(relPath)) {
+    return Promise.reject(new Error(`File is being removed: ${relPath}`));
+  }
   failedWrites.delete(relPath);
   let entry = pendingWrites.get(relPath);
   if (!entry) {

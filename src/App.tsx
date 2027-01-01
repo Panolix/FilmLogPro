@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useStore } from "./store";
-import { flushQueuedWrites } from "./repo";
+import { flushAllWrites } from "./repo";
 import { useT, tGlobal } from "./i18n";
 import Sidebar from "./components/Sidebar";
 import CommandPalette from "./components/CommandPalette";
@@ -18,6 +18,32 @@ import Welcome from "./components/Welcome";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ConfirmHost, Toaster } from "./components/Feedback";
 import { confirmAction } from "./feedback";
+
+let sharedFlush: Promise<void> | null = null;
+let sharedQuitPrompt: Promise<boolean> | null = null;
+
+// Single-flight helpers shared by the window-close and app-exit paths so both
+// never run two flushes or two unsaved-changes prompts at once.
+function flushBeforeLeaving(): Promise<void> {
+  if (!sharedFlush) {
+    sharedFlush = flushAllWrites().finally(() => {
+      sharedFlush = null;
+    });
+  }
+  return sharedFlush;
+}
+
+function confirmQuitOnce(): Promise<boolean> {
+  if (!sharedQuitPrompt) {
+    sharedQuitPrompt = confirmAction(
+      `${tGlobal("Changes could not be saved to disk.")} ${tGlobal("Quit anyway and lose those changes?")}`,
+      { confirmLabel: tGlobal("Quit anyway"), cancelLabel: tGlobal("Keep editing"), danger: true }
+    ).finally(() => {
+      sharedQuitPrompt = null;
+    });
+  }
+  return sharedQuitPrompt;
+}
 
 export default function App() {
   const t = useT();
@@ -45,12 +71,9 @@ export default function App() {
       .onCloseRequested(async (event) => {
         event.preventDefault();
         try {
-          await flushQueuedWrites();
+          await flushBeforeLeaving();
         } catch {
-          const quit = await confirmAction(
-            `${tGlobal("Changes could not be saved to disk.")} ${tGlobal("Quit anyway and lose those changes?")}`,
-            { confirmLabel: tGlobal("Quit anyway"), cancelLabel: tGlobal("Keep editing"), danger: true }
-          );
+          const quit = await confirmQuitOnce();
           if (!quit) return;
         }
         await getCurrentWindow().destroy().catch(() => undefined);
@@ -71,10 +94,17 @@ export default function App() {
     let disposed = false;
     void listen("filmlogpro://flush-before-exit", async () => {
       try {
-        await flushQueuedWrites();
-      } finally {
-        await invoke("finish_exit").catch(() => undefined);
+        await flushBeforeLeaving();
+      } catch {
+        // Keep the app alive and let the user decide whether to discard the failed writes.
+        await invoke("abort_exit").catch(() => undefined);
+        const quit = await confirmQuitOnce();
+        if (!quit) {
+          await invoke("cancel_exit").catch(() => undefined);
+          return;
+        }
       }
+      await invoke("finish_exit").catch(() => undefined);
     })
       .then((fn) => {
         if (disposed) fn();

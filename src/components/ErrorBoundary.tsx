@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { tGlobal } from "../i18n";
-import { flushQueuedWrites } from "../repo";
+import { flushAllWrites } from "../repo";
+import { confirmAction } from "../feedback";
 import { useStore } from "../store";
 
 interface Props {
@@ -9,13 +10,14 @@ interface Props {
 
 interface State {
   error: Error | null;
+  retryError: string | null;
 }
 
 export default class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null };
+  state: State = { error: null, retryError: null };
 
   static getDerivedStateFromError(error: Error): State {
-    return { error };
+    return { error, retryError: null };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
@@ -23,12 +25,33 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   private retry = (): void => {
-    this.setState({ error: null });
-    void useStore.getState().reloadData().catch(() => undefined);
+    this.setState({ retryError: null });
+    void useStore
+      .getState()
+      .reloadData()
+      .then(() => this.setState({ error: null, retryError: null }))
+      .catch((error: unknown) =>
+        this.setState({
+          retryError: error instanceof Error ? error.message : String(error),
+        })
+      );
   };
 
   private reload = async (): Promise<void> => {
-    await flushQueuedWrites().catch(() => undefined);
+    try {
+      await flushAllWrites();
+    } catch {
+      const reload = await confirmAction(
+        `${tGlobal("Changes could not be saved to disk.")} ${tGlobal("Reload anyway and lose those changes?")}`,
+        { confirmLabel: tGlobal("Reload anyway"), cancelLabel: tGlobal("Keep editing"), danger: true }
+      );
+      if (!reload) {
+        // Let the user go back to the screen without reloading; if the crash
+        // was transient the boundary simply stops showing the crash panel.
+        this.setState({ error: null, retryError: null });
+        return;
+      }
+    }
     window.location.reload();
   };
 
@@ -39,6 +62,7 @@ export default class ErrorBoundary extends Component<Props, State> {
         <h2>{tGlobal("Something went wrong")}</h2>
         <p>{tGlobal("The screen crashed, but your vault data is safe on disk.")}</p>
         <pre>{this.state.error.message}</pre>
+        {this.state.retryError && <p role="alert">{this.state.retryError}</p>}
         <div className="modal-foot">
           <button className="btn" onClick={() => void this.reload()}>
             {tGlobal("Reload app")}

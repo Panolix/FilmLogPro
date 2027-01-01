@@ -438,6 +438,11 @@ const de: Record<string, string> = {
   "— not assigned —": "— nicht zugewiesen —",
   "— not set —": "— nicht festgelegt —",
   "↑↓ navigate · ↵ open · esc close": "↑↓ navigieren · ↵ öffnen · esc schließen",
+  "Edit maintenance": "Wartung bearbeiten",
+  "Reload anyway": "Trotzdem neu laden",
+  "Reload anyway and lose those changes?": "Trotzdem neu laden und diese Änderungen verlieren?",
+  "chemistry": "Chemie",
+  "stock": "Filmsorte",
 };
 
 export function hasGermanTranslation(text: string): boolean {
