@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import Modal from "../Modal";
+import Select from "../Select";
 import { useStore } from "../../store";
-import { BW_DEVELOPERS, stockById } from "../../stocks";
+import { BW_DEVELOPERS, stockById, stockLabel } from "../../stocks";
 import { useT } from "../../i18n";
 import { verdictText } from "../../statusLabels";
 import { onActivate } from "../../utils/a11y";
@@ -190,15 +191,14 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
                 #{String(roll.number).padStart(3, "0")} {stockById(roll.stockRef).name} @ {roll.ei}
               </span>
               {picked[roll.id] && (
-                <select
+                <Select
                   value={picked[roll.id]}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={(e) => setPicked((prev) => ({ ...prev, [roll.id]: e.target.value }))}
+                  onChange={(value) => setPicked((prev) => ({ ...prev, [roll.id]: value }))}
                 >
                   {VERDICTS.map((v) => (
                     <option key={v} value={v}>{verdictText(v)}</option>
                   ))}
-                </select>
+                </Select>
               )}
             </div>
           ))}
@@ -213,11 +213,11 @@ function SessionFormModal({ onClose }: { onClose: () => void }) {
           disabled={saving || pickedIds.length === 0}
         >
           {/* Invisible widest label keeps Cancel in place as the roll count changes. */}
-          <span className="grid justify-items-center tabular-nums">
-            <span className="invisible col-start-1 row-start-1" aria-hidden="true">
-              {`${t("Log session")} (99 ${t("rolls")})`}
+          <span className="count-stack tabular-nums">
+            <span className="count-ghost" aria-hidden="true">
+              {`${t("Log session")} (999 ${t("rolls")})`}
             </span>
-            <span className="col-start-1 row-start-1">
+            <span>
               {saving ? t("Saving…") : `${t("Log session")} (${pickedIds.length} ${pickedIds.length === 1 ? t("roll") : t("rolls")})`}
             </span>
           </span>
@@ -399,17 +399,16 @@ function SessionEditModal({ session, onClose }: { session: DevSession; onClose: 
                   #{String(roll.number).padStart(3, "0")} {stockById(roll.stockRef).name} @ {roll.ei}
                 </span>
                 {picked && (
-                  <select
+                  <Select
                     value={verdicts[roll.id] ?? fallbackVerdict}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) =>
-                      setVerdicts((prev) => ({ ...prev, [roll.id]: e.target.value }))
+                    onChange={(value) =>
+                      setVerdicts((prev) => ({ ...prev, [roll.id]: value }))
                     }
                   >
                     {VERDICTS.map((v) => (
                       <option key={v} value={v}>{verdictText(v)}</option>
                     ))}
-                  </select>
+                  </Select>
                 )}
               </div>
             );
@@ -438,7 +437,7 @@ export default function DevLogScreen() {
   const rollStock = useCallback(
     (id: string): string => {
       const roll = (rolls ?? []).find((r) => r.id === id);
-      return roll ? stockById(roll.stockRef).name : t("Unknown film");
+      return roll ? stockLabel(roll.stockRef) : t("Unknown film");
     },
     [rolls, t]
   );
@@ -502,7 +501,7 @@ export default function DevLogScreen() {
                   const myStr = formatTime(row.myTime);
                   return (
                     <tr key={row.key}>
-                      <td><b>{row.stockName}</b> · {row.developer}</td>
+                      <td><b>{row.stockName}</b> · {row.developer}{row.dilution ? ` (${row.dilution})` : ""}</td>
                       <td>{stockStr}</td>
                       <td><b>{myStr}</b></td>
                       <td>{delta}</td>

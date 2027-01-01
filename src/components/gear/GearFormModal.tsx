@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Modal from "../Modal";
+import Select from "../Select";
 import { useT } from "../../i18n";
 import { useStore } from "../../store";
 import { conditionText } from "../../statusLabels";
@@ -100,12 +101,12 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
             </label>
             <label className="form-field">
               <span>{t("Film format")}</span>
-              <select value={format} onChange={(e) => setFormat(e.target.value)}>
+              <Select value={format} onChange={setFormat}>
                 <option value="135">135</option>
                 <option value="120">120</option>
                 <option value="110">110</option>
                 <option value="Sheet">Sheet</option>
-              </select>
+              </Select>
             </label>
             <label className="form-field">
               <span>{t("Mount")}</span>
@@ -130,21 +131,21 @@ export default function GearFormModal({ mode, initial, onClose }: GearFormModalP
         </label>
         <label className="form-field">
           <span>{t("Condition")}</span>
-          <select value={condition} onChange={(e) => setCondition(e.target.value)}>
+          <Select value={condition} onChange={setCondition}>
             {CONDITIONS.map((c) => (
               <option key={c} value={c}>{conditionText(c)}</option>
             ))}
-          </select>
+          </Select>
         </label>
         {!isCamera && (
           <label className="form-field">
             <span>{t("Attached to camera")}</span>
-            <select value={attachedTo} onChange={(e) => setAttachedTo(e.target.value)}>
+            <Select value={attachedTo} onChange={setAttachedTo}>
               <option value="">{t("— body only —")}</option>
               {cameras.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
         <label className="form-field span-2">

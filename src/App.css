@@ -632,7 +632,9 @@ tr:hover td { background: var(--surface-2); }
 
 .vbars { display: flex; align-items: flex-end; gap: var(--sp-3); height: 150px; padding-top: var(--sp-2-5); }
 .vbar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--sp-1-5); height: 100%; justify-content: flex-end; }
+.vbar-track { position: relative; flex: 1; width: 100%; min-height: 0; }
 .vbar i { display: block; width: 100%; background: var(--accent); opacity: .8; border-radius: var(--radius-xs) var(--radius-xs) 0 0; }
+.vbar-track i { position: absolute; left: 0; right: 0; bottom: 0; }
 .vbar span { font-size: var(--text-2xs); color: var(--faint); }
 .vbar .n { font-size: var(--text-xs); color: var(--dim); }
 
@@ -873,7 +875,6 @@ tr:hover td { background: var(--surface-2); }
 .csd { position: relative; display: inline-block; width: 100%; min-width: 0; }
 .set-row .control .csd, .session-roll .csd { width: auto; min-width: 120px; }
 .csd.is-open { z-index: 90; }
-.csd-native { position: absolute !important; opacity: 0 !important; pointer-events: none !important; width: 0 !important; height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
 .csd-trigger { width: 100%; height: 32px; padding: 0 10px 0 11px; border: 1px solid var(--input-border); border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 400; line-height: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; text-align: left; transition: border-color 120ms ease-out; }
 .csd-trigger:hover:not(:disabled) { border-color: var(--input-border-hover); background: var(--surface-2); }
 .csd-trigger:active:not(:disabled) { transform: none; }
@@ -885,7 +886,7 @@ tr:hover td { background: var(--surface-2); }
 .csd.is-open .csd-chevron { transform: rotate(180deg); color: var(--accent); }
 .csd-menu { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 95; min-width: 150px; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; padding: 4px; background: #1a1a1e; border: 1px solid #35353c; border-radius: 10px; box-shadow: 0 14px 36px rgba(0,0,0,0.65); display: flex; flex-direction: column; gap: 4px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 80ms linear, visibility 0ms linear 80ms; }
 .csd.is-flip .csd-menu { top: auto; bottom: calc(100% + 4px); }
-.csd.is-open .csd-menu { opacity: 1; visibility: visible; pointer-events: auto; transition: none; }
+.csd.is-open .csd-menu, .csd-menu.is-open { opacity: 1; visibility: visible; pointer-events: auto; transition: none; }
 .csd-option { width: 100%; min-height: 28px; padding: 0 10px; border: none; border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 13px; font-weight: 400; line-height: 1.25; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; text-align: left; transition: background-color 60ms ease-out, color 60ms ease-out; }
 .csd-option:hover:not(:disabled), .csd-option:focus-visible { outline: none; background: rgba(255,255,255,0.08); color: #fff; }
 .csd-option.is-selected { background: var(--accent-dim); color: var(--accent); font-weight: 500; }

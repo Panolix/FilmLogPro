@@ -4,6 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Modal from "../Modal";
+import Select from "../Select";
 import TrashModal from "./TrashModal";
 import BackupsModal from "./BackupsModal";
 import { ACCENTS, useStore } from "../../store";
@@ -294,15 +295,14 @@ export default function SettingsScreen() {
             <div className="desc">{t("Copies every vault JSON file into the .filmlogpro/backups folder — scans are never copied.")}</div>
           </div>
           <div className="control">
-            <select
-              className="input"
+            <Select
               value={autoBackup}
-              onChange={(e) => void setAutoBackup(e.target.value as "off" | "daily" | "weekly")}
+              onChange={(value) => void setAutoBackup(value as "off" | "daily" | "weekly")}
             >
               <option value="off">{t("Auto: off")}</option>
               <option value="daily">{t("Auto: daily")}</option>
               <option value="weekly">{t("Auto: weekly")}</option>
-            </select>
+            </Select>
             <button className="btn" onClick={() => setBackupsOpen(true)}>{t("Backups…")}</button>
             <button className="btn primary" onClick={() => void backupNow()} disabled={busy === "backup"}>
               {busy === "backup" ? t("Backing up…") : t("Back up now")}

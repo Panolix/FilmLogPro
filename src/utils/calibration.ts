@@ -24,6 +24,7 @@ export interface CalibrationRow {
   key: string;
   stockName: string;
   developer: string;
+  dilution?: string;
   stockTime: number | null;
   myTime: number | null;
   sessions: number;
@@ -41,11 +42,14 @@ export function buildCalibration(
     const seenInSession = new Set<string>();
     for (const result of session.results) {
       const stockName = rollStock(result.rollId);
-      const key = `${stockName}::${session.developer}`;
+      const dilution = session.dilution?.trim() || undefined;
+      const normalizedDilution = dilution?.toLowerCase() ?? "";
+      const key = `${stockName}::${session.developer}::${normalizedDilution}`;
       const row = map.get(key) ?? {
         key,
         stockName,
         developer: session.developer,
+        dilution,
         stockTime: null,
         myTime: null,
         sessions: 0,
@@ -56,10 +60,10 @@ export function buildCalibration(
         seenInSession.add(key);
         row.sessions += 1;
       }
-      const stock = parseTime(session.stockTime);
-      if (stock != null) row.stockTime = stock;
-      const mine = parseTime(session.time);
-      if (mine != null) row.myTime = mine;
+      // Times and verdict always come from the same (latest) session so the
+      // delta never pairs a new verdict with stale times.
+      row.stockTime = parseTime(session.stockTime);
+      row.myTime = parseTime(session.time);
       row.latestVerdict = result.verdict;
       map.set(key, row);
     }

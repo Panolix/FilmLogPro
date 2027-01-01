@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Modal from "../Modal";
+import Select from "../Select";
 import { useStore } from "../../store";
 import { STOCKS, stockLabel } from "../../stocks";
 import { useT, pluralText } from "../../i18n";
@@ -67,11 +68,11 @@ function AddChemistryModal({ onClose }: { onClose: () => void }) {
         </label>
         <label className="form-field">
           <span>{t("Type")}</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as ChemistryKind)}>
+          <Select value={kind} onChange={(value) => setKind(value as ChemistryKind)}>
             {KINDS.map((k) => (
               <option key={k} value={k}>{chemistryKindText(k)}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Mixed / opened")}</span>
@@ -144,11 +145,11 @@ function AddStockModal({ onClose }: { onClose: () => void }) {
       <div className="form-grid">
         <label className="form-field span-2">
           <span>{t("Film stock")}</span>
-          <select value={stockRef} onChange={(e) => setStockRef(e.target.value)}>
+          <Select value={stockRef} onChange={setStockRef}>
             {STOCKS.map((s) => (
               <option key={s.id} value={s.id}>{stockLabel(s.id)}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Rolls left")}</span>
@@ -160,11 +161,11 @@ function AddStockModal({ onClose }: { onClose: () => void }) {
         </label>
         <label className="form-field">
           <span>{t("Storage")}</span>
-          <select value={storage} onChange={(e) => setStorage(e.target.value as "freezer" | "fridge" | "shelf")}>
+          <Select value={storage} onChange={(value) => setStorage(value as "freezer" | "fridge" | "shelf")}>
             <option value="freezer">{storageText("freezer")}</option>
             <option value="fridge">{storageText("fridge")}</option>
             <option value="shelf">{storageText("shelf")}</option>
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Price per roll (€, optional)")}</span>
@@ -227,11 +228,11 @@ function EditChemistryModal({ item, onClose }: { item: ChemistryItem; onClose: (
         </label>
         <label className="form-field">
           <span>{t("Type")}</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as ChemistryKind)}>
+          <Select value={kind} onChange={(value) => setKind(value as ChemistryKind)}>
             {KINDS.map((k) => (
               <option key={k} value={k}>{chemistryKindText(k)}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Mixed / opened")}</span>
@@ -314,11 +315,11 @@ function EditStockModal({
         </label>
         <label className="form-field">
           <span>{t("Storage")}</span>
-          <select value={storage} onChange={(e) => setStorage(e.target.value as "freezer" | "fridge" | "shelf")}>
+          <Select value={storage} onChange={(value) => setStorage(value as "freezer" | "fridge" | "shelf")}>
             <option value="freezer">{storageText("freezer")}</option>
             <option value="fridge">{storageText("fridge")}</option>
             <option value="shelf">{storageText("shelf")}</option>
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Price per roll (€, optional)")}</span>

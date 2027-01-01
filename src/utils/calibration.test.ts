@@ -143,6 +143,32 @@ describe("buildCalibration", () => {
     expect(rows[0].latestVerdict).toBe("dense");
   });
 
+  it("takes times and verdict from the same latest session", () => {
+    const sessions: DevSession[] = [
+      session({
+        id: "a",
+        date: "2026-01-01",
+        developer: "D-76",
+        stockTime: "9:00",
+        time: "9:30",
+        rolls: ["r1"],
+        results: [{ rollId: "r1", verdict: "thin" }],
+      }),
+      session({
+        id: "b",
+        date: "2026-02-01",
+        developer: "D-76",
+        rolls: ["r2"],
+        results: [{ rollId: "r2", verdict: "dense" }],
+      }),
+    ];
+    const rows = buildCalibration(sessions, () => "TMax 400");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].latestVerdict).toBe("dense");
+    expect(rows[0].stockTime).toBeNull();
+    expect(rows[0].myTime).toBeNull();
+  });
+
   it("ignores lab sessions and keeps rows sorted by session count", () => {
     const sessions: DevSession[] = [
       session({
@@ -201,5 +227,56 @@ describe("buildCalibration", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].sessions).toBe(1);
     expect(rows[0].latestVerdict).toBe("thin");
+  });
+
+  it("keeps different stocks with the same numeric name in separate rows", () => {
+    const sessions: DevSession[] = [
+      session({
+        id: "a",
+        date: "2026-01-01",
+        rolls: ["r1"],
+        results: [{ rollId: "r1", verdict: "spot-on" }],
+      }),
+      session({
+        id: "b",
+        date: "2026-01-02",
+        rolls: ["r2"],
+        results: [{ rollId: "r2", verdict: "dense" }],
+      }),
+    ];
+    const labels: Record<string, string> = { r1: "Kentmere 400", r2: "Fomapan 400" };
+    const rows = buildCalibration(sessions, (id) => labels[id]);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.stockName).sort()).toEqual(["Fomapan 400", "Kentmere 400"]);
+  });
+
+  it("separates dilutions and normalizes whitespace/case in the key", () => {
+    const sessions: DevSession[] = [
+      session({
+        id: "a",
+        date: "2026-01-01",
+        dilution: "1+1",
+        rolls: ["r1"],
+        results: [{ rollId: "r1", verdict: "spot-on" }],
+      }),
+      session({
+        id: "b",
+        date: "2026-01-02",
+        dilution: " 1+1 ",
+        rolls: ["r2"],
+        results: [{ rollId: "r2", verdict: "dense" }],
+      }),
+      session({
+        id: "c",
+        date: "2026-01-03",
+        dilution: "1+3",
+        rolls: ["r3"],
+        results: [{ rollId: "r3", verdict: "thin" }],
+      }),
+    ];
+    const rows = buildCalibration(sessions, () => "Kentmere 400");
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.dilution === "1+1")?.sessions).toBe(2);
+    expect(rows.find((row) => row.dilution === "1+3")?.sessions).toBe(1);
   });
 });

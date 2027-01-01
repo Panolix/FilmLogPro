@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Modal from "../Modal";
+import Select from "../Select";
 import { useStore } from "../../store";
 import { STOCKS, processLabel, stockById, stockLabel } from "../../stocks";
 import { storageText } from "../../statusLabels";
@@ -99,13 +100,13 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
       <div className="form-grid">
         <label className="form-field">
           <span>{t("Film stock")}</span>
-          <select value={stockRef} onChange={(e) => pickStock(e.target.value)}>
+          <Select value={stockRef} onChange={pickStock}>
             {STOCKS.map((s) => (
               <option key={s.id} value={s.id}>
                 {stockLabel(s.id)} · {processLabel(s.process)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Exposure index (EI)")}</span>
@@ -113,39 +114,39 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
         </label>
         <label className="form-field">
           <span>{t("Camera")}</span>
-          <select value={cameraId} onChange={(e) => setCameraId(e.target.value)}>
+          <Select value={cameraId} onChange={setCameraId}>
             <option value="">{t("— not assigned —")}</option>
             {(gear?.cameras ?? []).map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Format")}</span>
-          <select value={format} onChange={(e) => setFormat(e.target.value)}>
+          <Select value={format} onChange={setFormat}>
             {Array.from(new Set([...KNOWN_FORMATS, ...(format ? [format] : [])])).map((value) => (
               <option key={value} value={value}>{formatLabel(value, t)}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Lens")}</span>
-          <select value={lensId} onChange={(e) => setLensId(e.target.value)}>
+          <Select value={lensId} onChange={setLensId}>
             <option value="">{t("— not assigned —")}</option>
             {(gear?.lenses ?? []).map((l) => (
               <option key={l.id} value={l.id}>{l.designation}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Push / pull")}</span>
-          <select value={pushStops} onChange={(e) => setPushStops(e.target.value)}>
+          <Select value={pushStops} onChange={setPushStops}>
             {[-3, -2, -1, 0, 1, 2, 3].map((n) => (
               <option key={n} value={n}>
                 {n === 0 ? t("Box speed") : `${n > 0 ? "+" : ""}${n} ${Math.abs(n) > 1 ? t("stops") : t("stop")}`}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Date loaded")}</span>
@@ -163,12 +164,12 @@ export default function RollFormModal({ initial, onClose }: RollFormModalProps) 
         </label>
         <label className="form-field">
           <span>{t("Storage")}</span>
-          <select value={storage} onChange={(e) => setStorage(e.target.value as FilmStorage | "")}>
+          <Select value={storage} onChange={(value) => setStorage(value as FilmStorage | "")}>
             <option value="">{t("— not set —")}</option>
             <option value="shelf">{storageText("shelf")}</option>
             <option value="fridge">{storageText("fridge")}</option>
             <option value="freezer">{storageText("freezer")}</option>
-          </select>
+          </Select>
         </label>
         <label className="form-field">
           <span>{t("Roll length (frames, optional)")}</span>
