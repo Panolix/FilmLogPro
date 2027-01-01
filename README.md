@@ -14,6 +14,47 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 
 **Current release: v1.3.1** — [release notes](docs/releases/v1.3.1.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 
+## Screenshots
+
+![FilmLogPro dashboard](docs/screenshots/dashboard.webp)
+
+**Dashboard** — vault totals for rolls, cameras, rolls awaiting development and keeper rate, attention items for expiring film stock and chemistry capacity, active rolls with status pills, and recent keepers.
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/rolls.webp" alt="FilmLogPro Rolls screen showing a grid of roll cards with stock, camera, status, frame counts and keeper counts" width="100%"><br>
+      <b>Rolls</b><br>
+      <sub>Filter by lifecycle status (loaded, shot, developed, scanned, archived) and see stock, camera, format, location and keeper counts on every roll card.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/darkroom.webp" alt="FilmLogPro Darkroom sessions view with a calibration table and development session cards" width="100%"><br>
+      <b>Darkroom &amp; calibration</b><br>
+      <sub>Development sessions, multi-roll tanks and lab drop-offs, plus a personal calibration table built from your own result verdicts.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/chemistry.webp" alt="FilmLogPro chemistry inventory tracking developer capacity and shelf-life warnings" width="100%"><br>
+      <b>Chemistry &amp; film stock</b><br>
+      <sub>Track mixed chemistry, capacity used, shelf-life notes and warnings, alongside the film stock inventory.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/stats.webp" alt="FilmLogPro Stats screen showing rolls by film stock, camera usage donut, keeper rate and estimated spend" width="100%"><br>
+      <b>Stats</b><br>
+      <sub>Rolls by film stock, camera usage, keeper rate per camera, costs and cost per keeper — derived from the vault without re-entering anything.</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/screenshots/gear.webp" width="560" alt="FilmLogPro Gear screen showing camera cards and a lens table with mount, aperture and condition">
+</p>
+
+**Gear** — cameras and lenses with serials, condition notes, maintenance history and the lens attached to each camera.
+
+*(Screenshots use a fictional demo vault with 12 rolls, six development sessions, four cameras and four lenses.)*
+
 ## Features
 
 - **Local vault.** Plain JSON files in a folder of your choice (`Rolls/`, `Dev Sessions/`, `gear.json`, `chemistry.json`). Scans are referenced in place, never copied, with optional XMP sidecars for Lightroom. A hidden `.filmlogpro/` folder holds rolling backups, pre-delete snapshots and quarantined unreadable files.
