@@ -58,6 +58,7 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 ## Features
 
 - **Local vault.** Plain JSON files in a folder of your choice (`Rolls/`, `Dev Sessions/`, `gear.json`, `chemistry.json`). Scans are referenced in place, never copied, with optional XMP sidecars for Lightroom. A hidden `.filmlogpro/` folder holds rolling backups, pre-delete snapshots and quarantined unreadable files.
+- **English and German interface.** Switch language in Settings; translations are embedded and nothing is fetched.
 - **Gear.** Cameras and lenses with condition, serials and a maintenance log (CLA, light seals, shutter tests, batteries).
 - **Rolls.** Lifecycle from `loaded` to `archived`; optional expiry date, storage location (a roll in the freezer pauses expiry warnings) and roll length with frame progress; manual frame log with ratings, keeper flags, tags, notes, exposure overrides, a linked scan folder and negative archive location.
 - **Darkroom.** Development sessions (multi-roll tanks, lab drop-offs and per-roll lab costs), a personal calibration table built from your own result verdicts, developer capacity tracking with a shopping list, and film-stock inventory with expiry and low-stock status. Loading a roll takes one from tracked stock; deleting it puts one back.
