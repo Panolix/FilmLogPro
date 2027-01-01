@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { load } from "@tauri-apps/plugin-store";
-import { repo, newId, flushQueuedWrites, flushAllWrites, writeJsonQueued, retryFailedWrites, setWriteErrorHandler } from "./repo";
+import { repo, newId, flushQueuedWrites, flushAllWrites, writeJsonQueued, retryFailedWrites, setWriteErrorHandler, blockWrites, unblockWrites } from "./repo";
 import { tGlobal } from "./i18n";
 import { stockLabel } from "./stocks";
 import { localDateISO } from "./utils/date";
@@ -11,6 +11,9 @@ import {
   isValidGearData,
   isValidRoll,
   isValidSession,
+  normalizeChemistryDataForLoad,
+  normalizeGearDataForLoad,
+  normalizeRollForLoad,
 } from "./utils/validate";
 import type {
   Camera,
@@ -72,7 +75,8 @@ async function loadVaultData(): Promise<{
   const readSeed = async <T>(
     rel: string,
     fallback: T,
-    isValid: (value: unknown) => value is T
+    isValid: (value: unknown) => value is T,
+    normalize: (value: unknown) => unknown
   ): Promise<T> => {
     let parsed: unknown;
     try {
@@ -84,20 +88,26 @@ async function loadVaultData(): Promise<{
       await repo.writeJson(rel, fallback).catch(() => undefined);
       return fallback;
     }
-    if (!isValid(parsed)) {
+    const normalized = normalize(parsed);
+    if (!isValid(normalized)) {
       const moved = await quarantineFile(rel, issues);
       if (!moved) throw new Error(`Invalid data in ${rel}`);
       await repo.writeJson(rel, fallback).catch(() => undefined);
       return fallback;
     }
-    return parsed;
+    return normalized;
   };
   const [gear, chemistry] = await Promise.all([
-    readSeed<GearData>(GEAR_FILE, EMPTY_GEAR, isValidGearData),
-    readSeed<ChemistryData>(CHEMISTRY_FILE, EMPTY_CHEMISTRY, isValidChemistryData),
+    readSeed<GearData>(GEAR_FILE, EMPTY_GEAR, isValidGearData, normalizeGearDataForLoad),
+    readSeed<ChemistryData>(
+      CHEMISTRY_FILE,
+      EMPTY_CHEMISTRY,
+      isValidChemistryData,
+      normalizeChemistryDataForLoad
+    ),
   ]);
   const [rolls, sessions] = await Promise.all([
-    loadJsonList<Roll>("Rolls", (r) => r.number, issues, isValidRoll),
+    loadJsonList<Roll>("Rolls", (r) => r.number, issues, isValidRoll, normalizeRollForLoad),
     loadJsonList<DevSession>("Dev Sessions", (s) => s.date, issues, isValidSession),
   ]);
   return { gear, rolls, sessions, chemistry, issues };
@@ -112,6 +122,7 @@ interface AppState {
   sessions: DevSession[] | null;
   chemistry: ChemistryData | null;
   screen: Screen;
+  darkroomTab: "sessions" | "chemistry" | "stock";
   selectedRollId: string | null;
   focusFrame: { rollId: string; index: number } | null;
   accent: string;
@@ -126,6 +137,7 @@ interface AppState {
   dismissLoadIssues: () => void;
   retryWrites: () => Promise<void>;
   setScreen: (screen: Screen) => void;
+  setDarkroomTab: (tab: "sessions" | "chemistry" | "stock") => void;
   openRoll: (id: string) => void;
   openFrame: (rollId: string, index: number) => void;
   clearFocusFrame: () => void;
@@ -149,6 +161,8 @@ interface AppState {
   updateLens: (id: string, patch: Partial<Lens>) => Promise<void>;
   deleteLens: (id: string) => Promise<void>;
   addMaintenance: (data: Omit<MaintenanceEntry, "id">) => Promise<void>;
+  updateMaintenance: (id: string, patch: Partial<Omit<MaintenanceEntry, "id">>) => Promise<void>;
+  deleteMaintenance: (id: string) => Promise<void>;
   createRoll: (data: {
     stockRef: string;
     ei: number;
@@ -222,7 +236,8 @@ async function loadJsonList<T>(
   dir: string,
   sortKey: (item: T) => string | number,
   issues: string[],
-  isValid: (value: unknown) => value is T
+  isValid: (value: unknown) => value is T,
+  normalize: (value: unknown) => unknown = (value) => value
 ): Promise<T[]> {
   const names = await repo.listJson(dir);
   const loaded = await Promise.all(
@@ -236,11 +251,12 @@ async function loadJsonList<T>(
         await quarantineFile(relPath, issues);
         return null;
       }
-      if (!isValid(parsed)) {
+      const normalized = normalize(parsed);
+      if (!isValid(normalized)) {
         await quarantineFile(relPath, issues);
         return null;
       }
-      return parsed;
+      return normalized;
     })
   );
   const items = loaded.filter((item) => item !== null) as T[];
@@ -352,6 +368,7 @@ export const useStore = create<AppState>((set, get) => ({
   sessions: null,
   chemistry: null,
   screen: "dashboard",
+  darkroomTab: "sessions",
   selectedRollId: null,
   focusFrame: null,
   accent: "#ffb366",
@@ -376,6 +393,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   setScreen: (screen) => set({ screen }),
+  setDarkroomTab: (darkroomTab) => set({ darkroomTab }),
   openRoll: (id) => set({ selectedRollId: id, screen: "rolls", focusFrame: null }),
   openFrame: (rollId, index) => set({ selectedRollId: rollId, screen: "rolls", focusFrame: { rollId, index } }),
   clearFocusFrame: () => set({ focusFrame: null }),
@@ -384,7 +402,7 @@ export const useStore = create<AppState>((set, get) => ({
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
 
   reloadData: async () => {
-    await flushQueuedWrites();
+    await flushAllWrites();
     const { issues, ...data } = await loadVaultData();
     set({ ...data, loadIssues: issues, openError: null });
   },
@@ -393,14 +411,16 @@ export const useStore = create<AppState>((set, get) => ({
     await flushAllWrites();
     const relPath = await repo.restoreFromTrash(name);
     await get().reloadData();
-    // Restoring a roll consumes one from tracked stock, same as creating it.
-    if (typeof relPath === "string" && relPath.startsWith("Rolls/") && relPath.endsWith(".json")) {
+    if (typeof relPath !== "string") return;
+    if (relPath.startsWith("Rolls/") && relPath.endsWith(".json")) {
       try {
         const restored = await repo.readJson<Roll>(relPath);
         const stockRef = typeof restored?.stockRef === "string" ? restored.stockRef : null;
         const chemistry = stockRef ? get().chemistry : null;
         const entry = chemistry?.filmStock.find((f) => f.stockRef === stockRef);
+        let consumedStock = false;
         if (chemistry && entry && entry.rollsLeft > 0) {
+          consumedStock = true;
           await get().setChemistry({
             ...chemistry,
             filmStock: chemistry.filmStock.map((f) =>
@@ -408,8 +428,92 @@ export const useStore = create<AppState>((set, get) => ({
             ),
           });
         }
+        const roll = (get().rolls ?? []).find((r) => r.id === restored.id);
+        const patch: Partial<Roll> = {};
+        if (consumedStock) patch.stockConsumed = true;
+        if (roll && roll.status === "loaded" && roll.cameraId) {
+          const conflict = cameraConflict(get().rolls ?? [], roll.cameraId, roll.id);
+          if (conflict) patch.cameraId = undefined;
+        }
+        if (roll && Object.keys(patch).length > 0) {
+          await get().updateRoll(roll.id, patch);
+        }
+        const restoredRoll = roll ? { ...roll, ...patch } : restored;
+        // Put a restored self-developed roll back into its session and usage count.
+        if (restoredRoll?.status === "developed" && restoredRoll.dev?.sessionRef) {
+          const sessions = get().sessions ?? [];
+          const session = sessions.find((s) => s.id === restoredRoll.dev?.sessionRef);
+          if (session && session.kind === "self" && !session.rolls.includes(restoredRoll.id)) {
+            const nextSession: DevSession = {
+              ...session,
+              rolls: [...session.rolls, restoredRoll.id],
+              results: [...session.results, { rollId: restoredRoll.id, verdict: "spot-on" }],
+            };
+            await repo.writeJson(sessionPath(session.id), nextSession);
+            set({ sessions: sessions.map((s) => (s.id === session.id ? nextSession : s)) });
+            const chemNow = get().chemistry;
+            if (chemNow) {
+              const match = chemNow.chemistry.find((c) => c.name === session.developer);
+              if (match) {
+                await get().setChemistry({
+                  ...chemNow,
+                  chemistry: chemNow.chemistry.map((c) =>
+                    c.id === match.id ? { ...c, usedRolls: c.usedRolls + 1 } : c
+                  ),
+                });
+              }
+            }
+          }
+        }
       } catch {
-        // Stock reconciliation is best-effort; the restored vault data is kept.
+        // Stock/camera/session reconciliation is best-effort; the restored vault data is kept.
+      }
+    } else if (relPath.startsWith("Dev Sessions/") && relPath.endsWith(".json")) {
+      try {
+        const restored = await repo.readJson<DevSession>(relPath);
+        const session = (get().sessions ?? []).find((s) => s.id === restored?.id);
+        if (session) {
+          let linked = 0;
+          for (const rollId of session.rolls) {
+            const roll = (get().rolls ?? []).find((r) => r.id === rollId);
+            if (!roll || roll.status !== "shot") continue;
+            if (session.kind === "self") {
+              await get().updateRoll(rollId, {
+                status: "developed",
+                lab: undefined,
+                dev: {
+                  developer: session.developer,
+                  dilution: session.dilution,
+                  tempC: session.tempC,
+                  time: session.time,
+                  agitation: session.agitation,
+                  sessionRef: session.id,
+                },
+              });
+            } else {
+              await get().updateRoll(rollId, {
+                status: "developed",
+                dev: undefined,
+                lab: { labName: session.developer, cost: session.cost },
+              });
+            }
+            linked += 1;
+          }
+          const chemNow = get().chemistry;
+          if (linked > 0 && session.kind === "self" && chemNow) {
+            const match = chemNow.chemistry.find((c) => c.name === session.developer);
+            if (match) {
+              await get().setChemistry({
+                ...chemNow,
+                chemistry: chemNow.chemistry.map((c) =>
+                  c.id === match.id ? { ...c, usedRolls: c.usedRolls + linked } : c
+                ),
+              });
+            }
+          }
+        }
+      } catch {
+        // Session reconciliation is best-effort; the restored vault data is kept.
       }
     }
   },
@@ -644,11 +748,36 @@ export const useStore = create<AppState>((set, get) => ({
     });
   },
 
+  updateMaintenance: async (id, patch) => {
+    const current = get().gear ?? EMPTY_GEAR;
+    await get().saveGear({
+      ...current,
+      maintenance: sortMaintenance(
+        current.maintenance.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry))
+      ),
+    });
+  },
+
+  deleteMaintenance: async (id) => {
+    const current = get().gear ?? EMPTY_GEAR;
+    await snapshotData("gear", current);
+    await get().saveGear({
+      ...current,
+      maintenance: current.maintenance.filter((entry) => entry.id !== id),
+    });
+  },
+
   createRoll: async (data) => {
+    const initialConflict = cameraConflict(get().rolls ?? [], data.cameraId);
+    if (initialConflict) throw busyCameraError(initialConflict);
+    const trashedMax = await maxTrashedRollNumber();
     const existing = get().rolls ?? [];
     const conflict = cameraConflict(existing, data.cameraId);
     if (conflict) throw busyCameraError(conflict);
-    const trashedMax = await maxTrashedRollNumber();
+    // Loading a roll consumes one from the matching tracked stock entry.
+    const chemistry = get().chemistry;
+    const stockEntry = chemistry?.filmStock.find((entry) => entry.stockRef === data.stockRef);
+    const consumesStock = Boolean(chemistry && stockEntry && stockEntry.rollsLeft > 0);
     const roll: Roll = {
       id: newId(),
       number: Math.max(existing.reduce((m, r) => Math.max(m, r.number), 0), trashedMax) + 1,
@@ -666,65 +795,109 @@ export const useStore = create<AppState>((set, get) => ({
       expiry: data.expiry,
       storage: data.storage,
       capacity: data.capacity,
+      stockConsumed: consumesStock,
       frames: [],
     };
     await repo.writeJson(rollPath(roll.id), roll);
-    set({ rolls: [roll, ...existing].sort((a, b) => b.number - a.number) });
+    const latestRolls = get().rolls ?? [];
+    set({ rolls: [roll, ...latestRolls].sort((a, b) => b.number - a.number) });
 
-    // Loading a roll consumes one from the matching tracked stock entry.
-    const chemistry = get().chemistry;
-    const stockEntry = chemistry?.filmStock.find((entry) => entry.stockRef === roll.stockRef);
-    if (chemistry && stockEntry && stockEntry.rollsLeft > 0) {
-      await get().setChemistry({
-        ...chemistry,
-        filmStock: chemistry.filmStock.map((entry) =>
-          entry.stockRef === roll.stockRef
-            ? { ...entry, rollsLeft: Math.max(0, entry.rollsLeft - 1) }
-            : entry
-        ),
-      });
+    if (consumesStock) {
+      const latestChemistry = get().chemistry;
+      const latestStock = latestChemistry?.filmStock.find(
+        (entry) => entry.stockRef === roll.stockRef
+      );
+      if (latestChemistry && latestStock) {
+        try {
+          await get().setChemistry({
+            ...latestChemistry,
+            filmStock: latestChemistry.filmStock.map((entry) =>
+              entry.stockRef === roll.stockRef
+                ? { ...entry, rollsLeft: Math.max(0, entry.rollsLeft - 1) }
+                : entry
+            ),
+          });
+        } catch {
+          // The roll itself is saved; the stock write stays queued for retry.
+        }
+      }
     }
   },
 
   updateRoll: async (id, patch) => {
     const current = get().rolls ?? [];
     const previous = current.find((r) => r.id === id);
-    const next = current.map((r) => (r.id === id ? { ...r, ...patch } : r));
-    const updated = next.find((r) => r.id === id);
+    if (!previous) return;
+    let next = current.map((r) => (r.id === id ? { ...r, ...patch } : r));
+    let updated = next.find((r) => r.id === id);
     if (!updated) return;
-    if (patch.cameraId !== undefined) {
+
+    // Changing the film stock moves one roll between tracked stock entries.
+    let stockMove: { from: string; to: string; shouldReturn: boolean; consume: boolean } | null = null;
+    if (patch.stockRef !== undefined && patch.stockRef !== previous.stockRef) {
+      const chemistry = get().chemistry;
+      const consumeEntry = chemistry?.filmStock.find((entry) => entry.stockRef === patch.stockRef);
+      const hasPreviousEntry = Boolean(
+        chemistry?.filmStock.some((entry) => entry.stockRef === previous.stockRef)
+      );
+      const shouldReturn = hasPreviousEntry && previous.stockConsumed !== false;
+      const consume = Boolean(consumeEntry && consumeEntry.rollsLeft > 0);
+      if (shouldReturn || consume) {
+        const stockConsumed = consume;
+        next = next.map((r) => (r.id === id ? { ...r, stockConsumed } : r));
+        updated = next.find((r) => r.id === id) ?? updated;
+        stockMove = { from: previous.stockRef, to: patch.stockRef, shouldReturn, consume };
+      } else {
+        next = next.map((r) => (r.id === id ? { ...r, stockConsumed: false } : r));
+        updated = next.find((r) => r.id === id) ?? updated;
+      }
+    }
+
+    // Only a loaded roll can conflict with another loaded roll in the same camera.
+    if (
+      updated.status === "loaded" &&
+      (patch.cameraId !== undefined || patch.status !== undefined)
+    ) {
       const conflict = cameraConflict(next, updated.cameraId, id);
       if (conflict) throw busyCameraError(conflict);
     }
     set({ rolls: next });
     await writeJsonQueued(rollPath(id), updated, 250);
 
-    // Changing the film stock moves one roll between tracked stock entries.
-    if (previous && patch.stockRef !== undefined && patch.stockRef !== previous.stockRef) {
+    if (stockMove) {
+      const move = stockMove;
       const chemistry = get().chemistry;
-      const consume = chemistry?.filmStock.find((entry) => entry.stockRef === patch.stockRef);
-      const shouldReturn = chemistry?.filmStock.some((entry) => entry.stockRef === previous.stockRef);
-      if (chemistry && (shouldReturn || (consume && consume.rollsLeft > 0))) {
-        await get().setChemistry({
-          ...chemistry,
-          filmStock: chemistry.filmStock.map((entry) => {
-            if (entry.stockRef === previous.stockRef) {
-              return { ...entry, rollsLeft: entry.rollsLeft + 1 };
-            }
-            if (entry.stockRef === patch.stockRef && entry.rollsLeft > 0) {
-              return { ...entry, rollsLeft: entry.rollsLeft - 1 };
-            }
-            return entry;
-          }),
-        });
+      if (chemistry) {
+        try {
+          await get().setChemistry({
+            ...chemistry,
+            filmStock: chemistry.filmStock.map((entry) => {
+              if (entry.stockRef === move.from && move.shouldReturn) {
+                return { ...entry, rollsLeft: entry.rollsLeft + 1 };
+              }
+              if (entry.stockRef === move.to && move.consume) {
+                return { ...entry, rollsLeft: Math.max(0, entry.rollsLeft - 1) };
+              }
+              return entry;
+            }),
+          });
+        } catch {
+          // The roll change is saved; the stock write stays queued for retry.
+        }
       }
     }
   },
 
   deleteRoll: async (id) => {
     const removedRoll = (get().rolls ?? []).find((r) => r.id === id);
-    await flushQueuedWrites(rollPath(id));
-    await repo.trashFile(rollPath(id));
+    const path = rollPath(id);
+    blockWrites(path);
+    try {
+      await flushQueuedWrites(path).catch(() => undefined);
+      await repo.trashFile(path);
+    } finally {
+      unblockWrites(path);
+    }
     const current = get().rolls ?? [];
     set({ rolls: current.filter((r) => r.id !== id) });
     if (get().selectedRollId === id) set({ selectedRollId: null });
@@ -745,10 +918,10 @@ export const useStore = create<AppState>((set, get) => ({
           : s
       );
       set({ sessions: nextSessions });
-      await Promise.all(
+      await Promise.allSettled(
         nextSessions
           .filter((s) => affectedIds.has(s.id))
-          .map((s) => repo.writeJson(sessionPath(s.id), s))
+          .map((s) => writeJsonQueued(sessionPath(s.id), s, 0))
       );
 
       // Keep chemistry usage consistent with the removed session references.
@@ -756,6 +929,7 @@ export const useStore = create<AppState>((set, get) => ({
       if (chemistry) {
         const decrements = new Map<string, number>();
         for (const session of affectedSessions) {
+          if (session.kind !== "self") continue;
           const removedCount = session.rolls.filter((rollId) => rollId === id).length;
           if (removedCount <= 0) continue;
           const match = chemistry.chemistry.find((c) => c.name === session.developer);
@@ -764,33 +938,41 @@ export const useStore = create<AppState>((set, get) => ({
           }
         }
         if (decrements.size > 0) {
-          await get().setChemistry({
-            ...chemistry,
-            chemistry: chemistry.chemistry.map((c) => {
-              const removed = decrements.get(c.id);
-              return removed
-                ? { ...c, usedRolls: Math.max(0, c.usedRolls - removed) }
-                : c;
-            }),
-          });
+          try {
+            await get().setChemistry({
+              ...chemistry,
+              chemistry: chemistry.chemistry.map((c) => {
+                const removed = decrements.get(c.id);
+                return removed
+                  ? { ...c, usedRolls: Math.max(0, c.usedRolls - removed) }
+                  : c;
+              }),
+            });
+          } catch {
+            // The roll is already trashed; keep going with the remaining reconciliation.
+          }
         }
       }
     }
 
-    // Put a roll back into tracked film stock when it leaves the vault.
+    // Put a roll back into tracked film stock only if it actually consumed one.
     const chemistryAfter = get().chemistry;
     const stockEntry = removedRoll
       ? chemistryAfter?.filmStock.find((entry) => entry.stockRef === removedRoll.stockRef)
       : undefined;
-    if (chemistryAfter && stockEntry) {
-      await get().setChemistry({
-        ...chemistryAfter,
-        filmStock: chemistryAfter.filmStock.map((entry) =>
-          entry.stockRef === stockEntry.stockRef
-            ? { ...entry, rollsLeft: entry.rollsLeft + 1 }
-            : entry
-        ),
-      });
+    if (chemistryAfter && stockEntry && removedRoll?.stockConsumed) {
+      try {
+        await get().setChemistry({
+          ...chemistryAfter,
+          filmStock: chemistryAfter.filmStock.map((entry) =>
+            entry.stockRef === stockEntry.stockRef
+              ? { ...entry, rollsLeft: entry.rollsLeft + 1 }
+              : entry
+          ),
+        });
+      } catch {
+        // The roll is already trashed; the stock adjustment stays queued for retry.
+      }
     }
   },
 
@@ -855,7 +1037,7 @@ export const useStore = create<AppState>((set, get) => ({
     const current = get().sessions ?? [];
     set({ sessions: [session, ...current].sort((a, b) => b.date.localeCompare(a.date)) });
 
-    await Promise.all(
+    await Promise.allSettled(
       data.rolls.map(async (item) => {
         const roll = (get().rolls ?? []).find((r) => r.id === item.rollId);
         if (!roll) return;
@@ -896,36 +1078,49 @@ export const useStore = create<AppState>((set, get) => ({
             c.id === match.id ? { ...c, usedRolls: c.usedRolls + data.rolls.length } : c
           ),
         };
-        await get().setChemistry(nextChem);
+        try {
+          await get().setChemistry(nextChem);
+        } catch {
+          // The session is saved; the chemistry write stays queued for retry.
+        }
       }
     }
   },
 
   deleteSession: async (id) => {
-    const current = get().sessions ?? [];
-    const session = current.find((s) => s.id === id);
-    await flushQueuedWrites(sessionPath(id));
-    await repo.trashFile(sessionPath(id));
-    set({ sessions: current.filter((s) => s.id !== id) });
+    const session = (get().sessions ?? []).find((s) => s.id === id);
+    const path = sessionPath(id);
+    blockWrites(path);
+    try {
+      await flushQueuedWrites(path).catch(() => undefined);
+      await repo.trashFile(path);
+    } finally {
+      unblockWrites(path);
+    }
+    set({ sessions: (get().sessions ?? []).filter((s) => s.id !== id) });
     const chemistry = get().chemistry;
     if (session && chemistry && session.kind === "self") {
       const match = chemistry.chemistry.find((c) => c.name === session.developer);
       if (match) {
-        await get().setChemistry({
-          ...chemistry,
-          chemistry: chemistry.chemistry.map((c) =>
-            c.id === match.id
-              ? { ...c, usedRolls: Math.max(0, c.usedRolls - session.rolls.length) }
-              : c
-          ),
-        });
+        try {
+          await get().setChemistry({
+            ...chemistry,
+            chemistry: chemistry.chemistry.map((c) =>
+              c.id === match.id
+                ? { ...c, usedRolls: Math.max(0, c.usedRolls - session.rolls.length) }
+                : c
+            ),
+          });
+        } catch {
+          // The session is already trashed; keep going with the remaining reconciliation.
+        }
       }
     }
     if (session && session.kind === "self") {
       const linkedRolls = (get().rolls ?? []).filter(
         (roll) => roll.dev?.sessionRef === session.id
       );
-      await Promise.all(
+      await Promise.allSettled(
         linkedRolls.map((roll) =>
           roll.status === "developed"
             ? get().updateRoll(roll.id, { status: "shot", dev: undefined })
@@ -933,6 +1128,17 @@ export const useStore = create<AppState>((set, get) => ({
                 dev: { ...roll.dev!, sessionRef: null },
               })
         )
+      );
+    } else if (session) {
+      // Lab sessions link their rolls through the session.rolls list.
+      const linkedRolls = (get().rolls ?? []).filter(
+        (roll) =>
+          session.rolls.includes(roll.id) &&
+          roll.status === "developed" &&
+          roll.lab !== undefined
+      );
+      await Promise.allSettled(
+        linkedRolls.map((roll) => get().updateRoll(roll.id, { status: "shot", lab: undefined }))
       );
     }
   },

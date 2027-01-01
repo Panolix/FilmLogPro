@@ -103,6 +103,8 @@ export interface Roll {
   scanFolder?: string;
   archive?: { binder: string; page: string };
   defaultExposure?: FrameExposure;
+  /** True when creating this roll decremented a tracked film-stock entry. */
+  stockConsumed?: boolean;
   frames: Frame[];
 }
 

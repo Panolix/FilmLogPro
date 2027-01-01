@@ -23,6 +23,17 @@ fn valid_vault_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+const STORAGE_VALUES: [&str; 3] = ["freezer", "fridge", "shelf"];
+const CHEMISTRY_KINDS: [&str; 6] = ["bw-dev", "color-kit", "fixer", "wetting", "stop", "other"];
+const MAINTENANCE_KINDS: [&str; 6] = [
+    "cla",
+    "light-seals",
+    "shutter-test",
+    "battery",
+    "repair",
+    "other",
+];
+
 fn require_object_array<'a>(
     value: &'a serde_json::Value,
     field: &str,
@@ -34,31 +45,34 @@ fn require_object_array<'a>(
         .ok_or_else(|| format!("{} must contain an array named {}", context, field))
 }
 
-fn validate_gear(value: &serde_json::Value) -> Result<(), String> {
-    if !value.is_object() {
-        return Err("gear must be an object".to_string());
-    }
-    for field in ["cameras", "lenses", "maintenance"] {
-        require_object_array(value, field, "gear")?;
-    }
-    Ok(())
-}
-
-fn validate_chemistry(value: &serde_json::Value) -> Result<(), String> {
-    if !value.is_object() {
-        return Err("chemistry must be an object".to_string());
-    }
-    for field in ["filmStock", "chemistry", "shoppingList"] {
-        require_object_array(value, field, "chemistry")?;
-    }
-    Ok(())
-}
-
 fn require_string(value: &serde_json::Value, field: &str, context: &str) -> Result<(), String> {
     if value.get(field).and_then(|v| v.as_str()).is_some() {
         Ok(())
     } else {
         Err(format!("{} is missing a valid {}", context, field))
+    }
+}
+
+fn require_non_empty_string(
+    value: &serde_json::Value,
+    field: &str,
+    context: &str,
+) -> Result<(), String> {
+    match value.get(field).and_then(|v| v.as_str()) {
+        Some(text) if !text.trim().is_empty() => Ok(()),
+        _ => Err(format!("{} is missing a valid {}", context, field)),
+    }
+}
+
+fn require_optional_string(
+    value: &serde_json::Value,
+    field: &str,
+    context: &str,
+) -> Result<(), String> {
+    match value.get(field) {
+        None => Ok(()),
+        Some(v) if v.is_string() => Ok(()),
+        Some(_) => Err(format!("{} has an invalid {}", context, field)),
     }
 }
 
@@ -81,6 +95,194 @@ fn require_number(value: &serde_json::Value, field: &str, context: &str) -> Resu
     } else {
         Err(format!("{} is missing a valid {}", context, field))
     }
+}
+
+fn require_non_negative_number(
+    value: &serde_json::Value,
+    field: &str,
+    context: &str,
+) -> Result<(), String> {
+    let valid = value
+        .get(field)
+        .and_then(|v| v.as_f64())
+        .map(|n| n.is_finite() && n >= 0.0)
+        .unwrap_or(false);
+    if valid {
+        Ok(())
+    } else {
+        Err(format!("{} has an invalid {}", context, field))
+    }
+}
+
+fn require_optional_non_negative_number(
+    value: &serde_json::Value,
+    field: &str,
+    context: &str,
+) -> Result<(), String> {
+    match value.get(field) {
+        None => Ok(()),
+        Some(v)
+            if v.as_f64()
+                .map(|n| n.is_finite() && n >= 0.0)
+                .unwrap_or(false) =>
+        {
+            Ok(())
+        }
+        Some(_) => Err(format!("{} has an invalid {}", context, field)),
+    }
+}
+
+fn require_valid_id(value: &serde_json::Value, context: &str) -> Result<(), String> {
+    let id = value
+        .get("id")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| format!("{} is missing id", context))?;
+    if !valid_vault_id(id) {
+        return Err(format!("Invalid id in {}: {}", context, id));
+    }
+    Ok(())
+}
+
+fn require_unique_id(
+    value: &serde_json::Value,
+    context: &str,
+    seen: &mut HashSet<String>,
+) -> Result<(), String> {
+    require_valid_id(value, context)?;
+    let id = value.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+    if !seen.insert(id.to_string()) {
+        return Err(format!("Duplicate id in {}: {}", context, id));
+    }
+    Ok(())
+}
+
+fn validate_gear(value: &serde_json::Value) -> Result<(), String> {
+    if !value.is_object() {
+        return Err("gear must be an object".to_string());
+    }
+    let mut gear_ids: HashSet<String> = HashSet::new();
+    let cameras = require_object_array(value, "cameras", "gear")?;
+    for (index, camera) in cameras.iter().enumerate() {
+        let context = format!("gear camera {}", index);
+        if !camera.is_object() {
+            return Err(format!("{} must be an object", context));
+        }
+        require_unique_id(camera, &context, &mut gear_ids)?;
+        require_non_empty_string(camera, "name", &context)?;
+        for field in ["brand", "format", "mount", "condition"] {
+            require_string(camera, field, &context)?;
+        }
+        for field in ["serial", "notes"] {
+            require_optional_string(camera, field, &context)?;
+        }
+    }
+    let lenses = require_object_array(value, "lenses", "gear")?;
+    for (index, lens) in lenses.iter().enumerate() {
+        let context = format!("gear lens {}", index);
+        if !lens.is_object() {
+            return Err(format!("{} must be an object", context));
+        }
+        require_unique_id(lens, &context, &mut gear_ids)?;
+        require_non_empty_string(lens, "designation", &context)?;
+        for field in ["mount", "maxAperture", "condition"] {
+            require_string(lens, field, &context)?;
+        }
+        for field in ["serial", "notes"] {
+            require_optional_string(lens, field, &context)?;
+        }
+        match lens.get("attachedToCameraId") {
+            None | Some(serde_json::Value::Null) => {}
+            Some(v) if v.is_string() => {}
+            Some(_) => return Err(format!("{} has an invalid attachedToCameraId", context)),
+        }
+    }
+    let maintenance = require_object_array(value, "maintenance", "gear")?;
+    for (index, entry) in maintenance.iter().enumerate() {
+        let context = format!("gear maintenance {}", index);
+        if !entry.is_object() {
+            return Err(format!("{} must be an object", context));
+        }
+        require_unique_id(entry, &context, &mut gear_ids)?;
+        require_non_empty_string(entry, "gearId", &context)?;
+        require_non_empty_string(entry, "date", &context)?;
+        let kind = entry
+            .get("kind")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        if !MAINTENANCE_KINDS.contains(&kind) {
+            return Err(format!("{} has an invalid kind", context));
+        }
+        require_string(entry, "details", &context)?;
+    }
+    Ok(())
+}
+
+fn validate_chemistry(value: &serde_json::Value) -> Result<(), String> {
+    if !value.is_object() {
+        return Err("chemistry must be an object".to_string());
+    }
+    let mut stock_refs: HashSet<String> = HashSet::new();
+    let film_stock = require_object_array(value, "filmStock", "chemistry")?;
+    for (index, entry) in film_stock.iter().enumerate() {
+        let context = format!("chemistry filmStock {}", index);
+        if !entry.is_object() {
+            return Err(format!("{} must be an object", context));
+        }
+        require_non_empty_string(entry, "stockRef", &context)?;
+        let stock_ref = entry
+            .get("stockRef")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        if !stock_refs.insert(stock_ref.to_string()) {
+            return Err(format!("Duplicate stockRef in {}: {}", context, stock_ref));
+        }
+        require_non_negative_number(entry, "rollsLeft", &context)?;
+        let storage = entry
+            .get("storage")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        if !STORAGE_VALUES.contains(&storage) {
+            return Err(format!("{} has an invalid storage", context));
+        }
+        require_optional_string(entry, "expiry", &context)?;
+        require_optional_non_negative_number(entry, "pricePerRoll", &context)?;
+    }
+    let mut chemistry_ids: HashSet<String> = HashSet::new();
+    let chemistry = require_object_array(value, "chemistry", "chemistry")?;
+    for (index, item) in chemistry.iter().enumerate() {
+        let context = format!("chemistry item {}", index);
+        if !item.is_object() {
+            return Err(format!("{} must be an object", context));
+        }
+        require_unique_id(item, &context, &mut chemistry_ids)?;
+        require_non_empty_string(item, "name", &context)?;
+        let kind = item
+            .get("kind")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        if !CHEMISTRY_KINDS.contains(&kind) {
+            return Err(format!("{} has an invalid kind", context));
+        }
+        require_non_negative_number(item, "usedRolls", &context)?;
+        for field in ["mixedDate", "dilution", "notes"] {
+            require_optional_string(item, field, &context)?;
+        }
+        for field in ["capacityRolls", "pricePerRoll"] {
+            require_optional_non_negative_number(item, field, &context)?;
+        }
+    }
+    let mut shopping_ids: HashSet<String> = HashSet::new();
+    let shopping = require_object_array(value, "shoppingList", "chemistry")?;
+    for (index, item) in shopping.iter().enumerate() {
+        let context = format!("chemistry shoppingList {}", index);
+        if !item.is_object() {
+            return Err(format!("{} must be an object", context));
+        }
+        require_unique_id(item, &context, &mut shopping_ids)?;
+        require_string(item, "text", &context)?;
+        require_bool(item, "done", &context)?;
+    }
+    Ok(())
 }
 
 fn validate_roll(roll: &serde_json::Value) -> Result<String, String> {
@@ -125,6 +327,69 @@ fn validate_roll(roll: &serde_json::Value) -> Result<String, String> {
             return Err(format!("{} has an invalid capacity", context));
         }
     }
+    for field in [
+        "cameraId",
+        "lensId",
+        "dateFinished",
+        "scanFolder",
+        "notes",
+        "location",
+    ] {
+        require_optional_string(roll, field, &context)?;
+    }
+    if let Some(stock_consumed) = roll.get("stockConsumed") {
+        if !stock_consumed.is_boolean() {
+            return Err(format!("{} has an invalid stockConsumed", context));
+        }
+    }
+    if let Some(dev) = roll.get("dev") {
+        let dev_context = format!("{} dev", context);
+        if !dev.is_object() {
+            return Err(format!("{} must be an object", dev_context));
+        }
+        require_string(dev, "developer", &dev_context)?;
+        for field in ["dilution", "time", "agitation"] {
+            require_optional_string(dev, field, &dev_context)?;
+        }
+        match dev.get("tempC") {
+            None => {}
+            Some(v) if v.as_f64().map(|n| n.is_finite()).unwrap_or(false) => {}
+            Some(_) => return Err(format!("{} has an invalid tempC", dev_context)),
+        }
+        match dev.get("sessionRef") {
+            None | Some(serde_json::Value::Null) => {}
+            Some(v) if v.is_string() => {}
+            Some(_) => return Err(format!("{} has an invalid sessionRef", dev_context)),
+        }
+    }
+    if let Some(lab) = roll.get("lab") {
+        let lab_context = format!("{} lab", context);
+        if !lab.is_object() {
+            return Err(format!("{} must be an object", lab_context));
+        }
+        require_string(lab, "labName", &lab_context)?;
+        match lab.get("cost") {
+            None => {}
+            Some(v) if v.as_f64().map(|n| n.is_finite()).unwrap_or(false) => {}
+            Some(_) => return Err(format!("{} has an invalid cost", lab_context)),
+        }
+    }
+    if let Some(archive) = roll.get("archive") {
+        let archive_context = format!("{} archive", context);
+        if !archive.is_object() {
+            return Err(format!("{} must be an object", archive_context));
+        }
+        require_string(archive, "binder", &archive_context)?;
+        require_string(archive, "page", &archive_context)?;
+    }
+    if let Some(exposure) = roll.get("defaultExposure") {
+        let exposure_context = format!("{} defaultExposure", context);
+        if !exposure.is_object() {
+            return Err(format!("{} must be an object", exposure_context));
+        }
+        require_optional_string(exposure, "aperture", &exposure_context)?;
+        require_optional_string(exposure, "shutter", &exposure_context)?;
+    }
     let frames = require_object_array(roll, "frames", &context)?;
     for (index, frame) in frames.iter().enumerate() {
         let frame_context = format!("{} frame {}", context, index);
@@ -133,10 +398,24 @@ fn validate_roll(roll: &serde_json::Value) -> Result<String, String> {
         }
         require_number(frame, "index", &frame_context)?;
         require_number(frame, "rating", &frame_context)?;
+        let rating = frame["rating"].as_f64().unwrap_or(-1.0);
+        if rating.fract() != 0.0 || !(0.0..=5.0).contains(&rating) {
+            return Err(format!("{} has an invalid rating", frame_context));
+        }
         require_bool(frame, "keeper", &frame_context)?;
         let tags = require_object_array(frame, "tags", &frame_context)?;
         if tags.iter().any(|tag| tag.as_str().is_none()) {
             return Err(format!("{} has an invalid tags entry", frame_context));
+        }
+        require_optional_string(frame, "fileName", &frame_context)?;
+        require_optional_string(frame, "note", &frame_context)?;
+        if let Some(exposure) = frame.get("exposure") {
+            let exposure_context = format!("{} exposure", frame_context);
+            if !exposure.is_object() {
+                return Err(format!("{} must be an object", exposure_context));
+            }
+            require_optional_string(exposure, "aperture", &exposure_context)?;
+            require_optional_string(exposure, "shutter", &exposure_context)?;
         }
     }
     Ok(id.to_string())
@@ -169,6 +448,14 @@ fn validate_session(session: &serde_json::Value) -> Result<String, String> {
         if !valid {
             return Err(format!("{} has an invalid cost", context));
         }
+    }
+    for field in ["dilution", "time", "stockTime", "agitation", "notes"] {
+        require_optional_string(session, field, &context)?;
+    }
+    match session.get("tempC") {
+        None => {}
+        Some(v) if v.as_f64().map(|n| n.is_finite()).unwrap_or(false) => {}
+        Some(_) => return Err(format!("{} has an invalid tempC", context)),
     }
     let rolls = require_object_array(session, "rolls", &context)?;
     if rolls.iter().any(|entry| entry.as_str().is_none()) {
@@ -535,12 +822,148 @@ mod tests {
             assert!(import_bundle_at(&root, &bundle_path.to_string_lossy()).is_err());
         }
 
+        for rating in [
+            serde_json::json!(-1),
+            serde_json::json!(6),
+            serde_json::json!(2.5),
+        ] {
+            let mut bad = base();
+            let mut roll = sample_roll("r3");
+            roll["frames"][0]["rating"] = rating;
+            bad["rolls"] = serde_json::json!([roll]);
+            fs::write(&bundle_path, bad.to_string()).unwrap();
+            assert!(import_bundle_at(&root, &bundle_path.to_string_lossy()).is_err());
+        }
+
         let mut bad_session = base();
         let mut session = sample_session("s2", "r1");
         session["cost"] = serde_json::json!(-1);
         bad_session["sessions"] = serde_json::json!([session]);
         fs::write(&bundle_path, bad_session.to_string()).unwrap();
         assert!(import_bundle_at(&root, &bundle_path.to_string_lossy()).is_err());
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn import_bundle_rejects_malformed_gear_and_chemistry_entries() {
+        let root = temp_root("bundleentries");
+        init_vault_at(&root).unwrap();
+        let bundle_path = root.join("bundle.json");
+        let empty_chem =
+            || serde_json::json!({ "filmStock": [], "chemistry": [], "shoppingList": [] });
+        let empty_gear = || serde_json::json!({ "cameras": [], "lenses": [], "maintenance": [] });
+
+        let bad_gear_entries = [
+            serde_json::json!({
+                "cameras": [{ "id": "c1" }],
+                "lenses": [],
+                "maintenance": []
+            }),
+            serde_json::json!({
+                "cameras": [],
+                "lenses": [{ "id": "l1", "designation": "50mm" }],
+                "maintenance": []
+            }),
+            serde_json::json!({
+                "cameras": [],
+                "lenses": [],
+                "maintenance": [{
+                    "id": "m1", "gearId": "c1", "date": "2026-01-01", "kind": "oil-change", "details": ""
+                }]
+            }),
+            serde_json::json!({
+                "cameras": [
+                    {
+                        "id": "c1", "name": "OM-1", "brand": "Olympus", "format": "135",
+                        "mount": "OM", "condition": "Good"
+                    },
+                    {
+                        "id": "c1", "name": "OM-2", "brand": "Olympus", "format": "135",
+                        "mount": "OM", "condition": "Good"
+                    }
+                ],
+                "lenses": [],
+                "maintenance": []
+            }),
+        ];
+        for gear in bad_gear_entries {
+            let bundle = serde_json::json!({
+                "gear": gear,
+                "chemistry": empty_chem(),
+                "rolls": [],
+                "sessions": []
+            });
+            fs::write(&bundle_path, bundle.to_string()).unwrap();
+            assert!(import_bundle_at(&root, &bundle_path.to_string_lossy()).is_err());
+        }
+
+        let bad_chemistry_entries = [
+            serde_json::json!({
+                "filmStock": [{ "stockRef": "hp5", "rollsLeft": 1, "storage": "oven" }],
+                "chemistry": [],
+                "shoppingList": []
+            }),
+            serde_json::json!({
+                "filmStock": [],
+                "chemistry": [{ "id": "c1", "name": "D-76", "usedRolls": 1 }],
+                "shoppingList": []
+            }),
+            serde_json::json!({
+                "filmStock": [],
+                "chemistry": [],
+                "shoppingList": [{ "id": "s1", "text": "Fixer", "done": "no" }]
+            }),
+            serde_json::json!({
+                "filmStock": [
+                    { "stockRef": "hp5", "rollsLeft": 1, "storage": "fridge" },
+                    { "stockRef": "hp5", "rollsLeft": 2, "storage": "fridge" }
+                ],
+                "chemistry": [],
+                "shoppingList": []
+            }),
+            serde_json::json!({
+                "filmStock": [],
+                "chemistry": [
+                    { "id": "ch1", "name": "D-76", "kind": "bw-dev", "usedRolls": 0 },
+                    { "id": "ch1", "name": "D-76", "kind": "bw-dev", "usedRolls": 0 }
+                ],
+                "shoppingList": []
+            }),
+        ];
+        for chemistry in bad_chemistry_entries {
+            let bundle = serde_json::json!({
+                "gear": empty_gear(),
+                "chemistry": chemistry,
+                "rolls": [],
+                "sessions": []
+            });
+            fs::write(&bundle_path, bundle.to_string()).unwrap();
+            assert!(import_bundle_at(&root, &bundle_path.to_string_lossy()).is_err());
+        }
+
+        let valid = serde_json::json!({
+            "gear": {
+                "cameras": [{
+                    "id": "c1", "name": "OM-1", "brand": "Olympus", "format": "135",
+                    "mount": "OM", "condition": "Good"
+                }],
+                "lenses": [],
+                "maintenance": []
+            },
+            "chemistry": {
+                "filmStock": [{ "stockRef": "hp5", "rollsLeft": 2, "storage": "fridge" }],
+                "chemistry": [{ "id": "ch1", "name": "D-76", "kind": "bw-dev", "usedRolls": 0 }],
+                "shoppingList": [{ "id": "s1", "text": "Fixer", "done": false }]
+            },
+            "rolls": [],
+            "sessions": []
+        });
+        fs::write(&bundle_path, valid.to_string()).unwrap();
+        assert_eq!(
+            import_bundle_at(&root, &bundle_path.to_string_lossy()).unwrap(),
+            0
+        );
 
         fs::remove_dir_all(&root).unwrap();
     }
@@ -560,7 +983,7 @@ mod tests {
         fs::write(
             &bundle_path,
             serde_json::json!({
-                "gear": { "cameras": [1], "lenses": [], "maintenance": [] },
+                "gear": { "cameras": [], "lenses": [], "maintenance": [] },
                 "chemistry": { "filmStock": [], "chemistry": [], "shoppingList": [] },
                 "rolls": [sample_roll("new")],
                 "sessions": [sample_session("news", "new")]

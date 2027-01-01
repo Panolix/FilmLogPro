@@ -70,6 +70,13 @@ describe("vault load validation", () => {
     expect(isValidRoll(validRoll({ expiry: 20270430 }))).toBe(false);
     expect(isValidRoll(validRoll({ frames: "none" }))).toBe(false);
     expect(isValidRoll(validRoll({ frames: [{ index: 1, rating: 2, keeper: false }] }))).toBe(false);
+    for (const rating of [-1, 6, 2.5]) {
+      expect(
+        isValidRoll(
+          validRoll({ frames: [{ index: 1, rating, keeper: false, tags: [] }] })
+        )
+      ).toBe(false);
+    }
   });
 
   it("validates sessions", () => {
@@ -79,6 +86,21 @@ describe("vault load validation", () => {
     expect(isValidSession(validSession({ cost: -1 }))).toBe(false);
     expect(isValidSession(validSession({ rolls: [1] }))).toBe(false);
     expect(isValidSession(validSession({ results: [{ rollId: "roll-1" }] }))).toBe(false);
+    expect(isValidSession(validSession({ dilution: 5 }))).toBe(false);
+    expect(isValidSession(validSession({ tempC: "20" }))).toBe(false);
+  });
+
+  it("validates optional nested roll shapes", () => {
+    expect(isValidRoll(validRoll({ dev: { developer: "D-76" } }))).toBe(true);
+    expect(isValidRoll(validRoll({ lab: { labName: "Foto Müller", cost: 6 } }))).toBe(true);
+    expect(isValidRoll(validRoll({ archive: { binder: "A", page: "12" } }))).toBe(true);
+    expect(isValidRoll(validRoll({ stockConsumed: true }))).toBe(true);
+    expect(isValidRoll(validRoll({ dev: "D-76" }))).toBe(false);
+    expect(isValidRoll(validRoll({ dev: { dilution: "1+1" } }))).toBe(false);
+    expect(isValidRoll(validRoll({ lab: { cost: 6 } }))).toBe(false);
+    expect(isValidRoll(validRoll({ archive: { binder: "A" } }))).toBe(false);
+    expect(isValidRoll(validRoll({ defaultExposure: { aperture: 8 } }))).toBe(false);
+    expect(isValidRoll(validRoll({ stockConsumed: "yes" }))).toBe(false);
   });
 
   it("validates gear and chemistry seeds", () => {
@@ -87,7 +109,7 @@ describe("vault load validation", () => {
     expect(
       isValidChemistryData({
         filmStock: [{ stockRef: "hp5", rollsLeft: 2, storage: "fridge", expiry: "04/2028" }],
-        chemistry: [{ id: "c1", name: "D-76", usedRolls: 1 }],
+        chemistry: [{ id: "c1", name: "D-76", kind: "bw-dev", usedRolls: 1 }],
         shoppingList: [{ id: "s1", text: "Fixer", done: false }],
       })
     ).toBe(true);
@@ -99,5 +121,67 @@ describe("vault load validation", () => {
       })
     ).toBe(false);
     expect(isValidChemistryData({ filmStock: [], chemistry: [] })).toBe(false);
+  });
+
+  it("rejects malformed gear entries", () => {
+    const gear = () => ({
+      cameras: [
+        {
+          id: "c1",
+          name: "OM-1",
+          brand: "Olympus",
+          format: "135",
+          mount: "OM",
+          condition: "Good",
+        },
+      ],
+      lenses: [
+        {
+          id: "l1",
+          designation: "50mm f/1.8",
+          mount: "OM",
+          maxAperture: "f/1.8",
+          condition: "Good",
+        },
+      ],
+      maintenance: [
+        { id: "m1", gearId: "c1", date: "2026-01-01", kind: "cla", details: "" },
+      ],
+    });
+    expect(isValidGearData(gear())).toBe(true);
+    expect(isValidGearData({ ...gear(), cameras: [null] })).toBe(false);
+    expect(isValidGearData({ ...gear(), cameras: [{ ...gear().cameras[0], name: "" }] })).toBe(false);
+    expect(isValidGearData({ ...gear(), cameras: [{ ...gear().cameras[0], id: "../evil" }] })).toBe(false);
+    expect(isValidGearData({ ...gear(), lenses: [{ ...gear().lenses[0], designation: undefined }] })).toBe(false);
+    expect(isValidGearData({ ...gear(), maintenance: [{ ...gear().maintenance[0], date: undefined }] })).toBe(false);
+    expect(isValidGearData({ ...gear(), maintenance: [{ ...gear().maintenance[0], kind: "oil-change" }] })).toBe(false);
+    expect(isValidGearData({ ...gear(), lenses: [...gear().lenses, gear().lenses[0]] })).toBe(false);
+    expect(isValidGearData({ ...gear(), maintenance: [...gear().maintenance, gear().maintenance[0]] })).toBe(false);
+    expect(isValidGearData({ ...gear(), lenses: [{ ...gear().lenses[0], id: "c1" }] })).toBe(false);
+  });
+
+  it("rejects malformed chemistry entries", () => {
+    const data = () => ({
+      filmStock: [{ stockRef: "hp5", rollsLeft: 2, storage: "fridge" }],
+      chemistry: [{ id: "c1", name: "D-76", kind: "bw-dev", usedRolls: 1 }],
+      shoppingList: [{ id: "s1", text: "Fixer", done: false }],
+    });
+    expect(isValidChemistryData(data())).toBe(true);
+    expect(
+      isValidChemistryData({ ...data(), filmStock: [{ stockRef: "hp5", rollsLeft: 2, storage: "oven" }] })
+    ).toBe(false);
+    expect(
+      isValidChemistryData({ ...data(), chemistry: [{ id: "c1", name: "D-76", usedRolls: 1 }] })
+    ).toBe(false);
+    expect(
+      isValidChemistryData({ ...data(), chemistry: [{ id: "c1", name: "D-76", kind: "acid", usedRolls: 1 }] })
+    ).toBe(false);
+    expect(
+      isValidChemistryData({ ...data(), chemistry: [{ id: "c1", name: "D-76", kind: "bw-dev", usedRolls: -1 }] })
+    ).toBe(false);
+    expect(isValidChemistryData({ ...data(), shoppingList: [{ id: "s1", text: "Fixer", done: "no" }] })).toBe(false);
+    expect(isValidChemistryData({ ...data(), filmStock: [...data().filmStock, data().filmStock[0]] })).toBe(false);
+    expect(isValidChemistryData({ ...data(), chemistry: [...data().chemistry, data().chemistry[0]] })).toBe(false);
+    expect(isValidChemistryData({ ...data(), shoppingList: [...data().shoppingList, data().shoppingList[0]] })).toBe(false);
   });
 });
