@@ -12,7 +12,7 @@ Everything is stored as plain JSON on your machine: no account, cloud or subscri
 [![CI](https://github.com/Panolix/FilmLogPro/actions/workflows/ci.yml/badge.svg)](https://github.com/Panolix/FilmLogPro/actions/workflows/ci.yml)
 ![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 
-**Current release: v1.3.1** — [release notes](docs/releases/v1.3.1.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
+**Current release: v1.3.2** — [release notes](docs/releases/v1.3.2.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 
 ## Screenshots
 
@@ -116,7 +116,7 @@ npm run build
 
 ## Documentation
 
-- [Release notes for v1.3.1](docs/releases/v1.3.1.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
+- [Release notes for v1.3.2](docs/releases/v1.3.2.md) · [all releases](https://github.com/Panolix/FilmLogPro/releases)
 - [Historical notes](docs/HISTORY.md)
 - [Third-party licenses](THIRD_PARTY_LICENSES.md)
 

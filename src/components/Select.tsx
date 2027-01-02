@@ -44,11 +44,12 @@ interface MenuCoords {
   bottom?: number;
 }
 
-const MENU_MAX_HEIGHT = 280;
+const MENU_MAX_HEIGHT = 260;
 const MENU_GAP = 4;
 const VIEWPORT_MARGIN = 8;
 const MENU_MIN_WIDTH = 150;
 const CLOSE_FADE_MS = 80;
+const TYPEAHEAD_RESET_MS = 500;
 
 function getFocusable(root: ParentNode): HTMLElement[] {
   return Array.from(
@@ -85,6 +86,8 @@ export default function Select({
   const trigRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typeaheadRef = useRef("");
+  const typeaheadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const menuId = `csd-menu-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
 
   const options = useMemo<OptionItem[]>(() => {
@@ -151,6 +154,11 @@ export default function Select({
 
   const close = useCallback((restoreFocus = false) => {
     setOpen(false);
+    typeaheadRef.current = "";
+    if (typeaheadTimer.current !== null) {
+      clearTimeout(typeaheadTimer.current);
+      typeaheadTimer.current = null;
+    }
     if (closeTimer.current) clearTimeout(closeTimer.current);
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null;
@@ -164,6 +172,10 @@ export default function Select({
       if (closeTimer.current !== null) {
         clearTimeout(closeTimer.current);
         closeTimer.current = null;
+      }
+      if (typeaheadTimer.current !== null) {
+        clearTimeout(typeaheadTimer.current);
+        typeaheadTimer.current = null;
       }
     },
     []
@@ -291,6 +303,37 @@ export default function Select({
       const nextIndex = index + (event.shiftKey ? -1 : 1);
       const wrappedIndex = ((nextIndex % focusable.length) + focusable.length) % focusable.length;
       (focusable[wrappedIndex] ?? trigger).focus();
+    } else if (
+      event.key.length === 1 &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      (event.key !== " " || typeaheadRef.current.length > 0)
+    ) {
+      const query = (typeaheadRef.current + event.key).toLowerCase();
+      typeaheadRef.current = query;
+      if (typeaheadTimer.current !== null) clearTimeout(typeaheadTimer.current);
+      typeaheadTimer.current = setTimeout(() => {
+        typeaheadTimer.current = null;
+        typeaheadRef.current = "";
+      }, TYPEAHEAD_RESET_MS);
+      const start = current >= 0 ? current : -1;
+      const ordered =
+        query.length === 1
+          ? [...items.slice(start + 1), ...items.slice(0, start + 1)]
+          : [...items.slice(Math.max(0, start)), ...items.slice(0, Math.max(0, start))];
+      const match = ordered.find((item) =>
+        (item.querySelector("span")?.textContent ?? item.textContent ?? "")
+          .trim()
+          .toLowerCase()
+          .startsWith(query)
+      );
+      if (match) {
+        event.preventDefault();
+        match.focus();
+      } else if (event.key === " ") {
+        event.preventDefault();
+      }
     }
   };
 
@@ -356,7 +399,7 @@ export default function Select({
           <div
             ref={menuRef}
             id={menuId}
-            className={`csd-menu${open ? " is-open" : ""}`}
+            className={`csd-menu${open ? " is-open" : ""}${flip ? " is-flip" : ""}`}
             role="listbox"
             style={menuStyle}
             onMouseDown={(event) => event.stopPropagation()}
